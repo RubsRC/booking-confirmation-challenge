@@ -61,11 +61,15 @@ export interface Store {
   findDelivery(id: string): Promise<Delivery | undefined>;
 
   /**
-   * Takes up to `limit` pending deliveries that are due and not leased, oldest due first.
-   * Leasing them and counting the attempt is one atomic step, so two workers never
-   * get the same delivery. If a worker dies, its lease expires and another can take over.
+   * Takes up to `limit` pending deliveries that are due and not leased: first attempts
+   * before retries, then the longest waiting. Leasing them and counting the attempt is
+   * one atomic step, so two workers never get the same delivery. If a worker dies, its
+   * lease expires and another can take over.
+   *
+   * It takes a clock, not a time, because the claim may wait behind other writes:
+   * a lease counted from before that wait could be over by the time it is saved.
    */
-  claimDue(now: number, leaseMs: number, limit: number): Promise<Delivery[]>;
+  claimDue(clock: () => number, leaseMs: number, limit: number): Promise<Delivery[]>;
 
   /**
    * Schedules the next attempt and releases the lease. `attempt` is the number the

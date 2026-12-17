@@ -16,5 +16,6 @@ All times local (America/Mexico_City, UTC-6). Clock time only counts between `st
 | 2026-12-17 14:22 | start | 5 | Extras: demo, health, rate limit on GET /:code |
 | 2026-12-17 14:36 | end | 5 | Demo, health, rate limit on GET /:code |
 | 2026-12-17 14:36 | start | 6 | README, run from a fresh clone |
+| 2026-12-17 14:41 | start | 6 (review) | Extra task, not in the plan: code review, then fixes |
 
 **Total on the clock:** __ h __ min

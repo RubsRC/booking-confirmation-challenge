@@ -44,9 +44,9 @@ export class FileStore implements Store {
     return this.current.findDelivery(id);
   }
 
-  claimDue(now: number, leaseMs: number, limit: number): Promise<Delivery[]> {
+  claimDue(clock: () => number, leaseMs: number, limit: number): Promise<Delivery[]> {
     return this.change(
-      (draft) => draft.claimDue(now, leaseMs, limit),
+      (draft) => draft.claimDue(clock, leaseMs, limit),
       (claimed) => claimed.length > 0,
     );
   }

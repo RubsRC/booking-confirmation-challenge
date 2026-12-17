@@ -64,12 +64,13 @@ export class Dispatcher {
       });
   }
 
-  // Sends are started but not awaited, so one slow device doesn't hold up the rest.
+  // Sends are started but not awaited, so a slow device only holds up one of the slots.
   private async startDueAttempts(): Promise<void> {
     const free = this.options.maxInFlight - this.inFlight.size;
     if (free <= 0) return;
 
-    for (const delivery of await this.store.claimDue(Date.now(), this.options.leaseMs, free)) {
+    const claimed = await this.store.claimDue(() => Date.now(), this.options.leaseMs, free);
+    for (const delivery of claimed) {
       const attempt = this.attempt(delivery)
         // Not lost: the lease expires and the delivery is claimed again.
         .catch((error) => console.error(`Delivery ${delivery.id}: attempt not recorded:`, error))

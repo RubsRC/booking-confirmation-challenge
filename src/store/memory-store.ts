@@ -40,11 +40,17 @@ export class MemoryStore implements Store {
     return structuredClone(this.recordOf(id)?.delivery);
   }
 
-  async claimDue(now: number, leaseMs: number, limit: number): Promise<Delivery[]> {
+  async claimDue(clock: () => number, leaseMs: number, limit: number): Promise<Delivery[]> {
+    const now = clock();
+    const isRetry = (d: Delivery) => Number(d.attempts > 0);
     const isFree = (d: Delivery) => d.leasedUntil === null || d.leasedUntil <= now;
     return this.records()
       .filter(({ delivery: d }) => d.status === "PENDING" && d.nextAttemptAt <= now && isFree(d))
-      .sort((a, b) => a.delivery.nextAttemptAt - b.delivery.nextAttemptAt)
+      // Retries to devices that hang can fill every slot; a new guest must not wait behind them.
+      .sort(
+        ({ delivery: a }, { delivery: b }) =>
+          isRetry(a) - isRetry(b) || a.nextAttemptAt - b.nextAttemptAt,
+      )
       .slice(0, limit)
       .map((record) =>
         this.update(record, { leasedUntil: now + leaseMs, attempts: record.delivery.attempts + 1 }),

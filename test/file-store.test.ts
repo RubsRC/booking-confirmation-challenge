@@ -29,11 +29,22 @@ test("a delivery being sent when the server dies is retried after its lease expi
   const before = await FileStore.open(file);
   await createBooking(before, ana);
   const now = Date.now() + 1;
-  const [claimed] = await before.claimDue(now, 5_000, 10);
+  const [claimed] = await before.claimDue(() => now, 5_000, 10);
 
   const after = await FileStore.open(file);
-  expect(await after.claimDue(now, 5_000, 10)).toEqual([]);
-  expect(await after.claimDue(now + 5_000, 5_000, 10)).toMatchObject([{ id: claimed!.id, attempts: 2 }]);
+  expect(await after.claimDue(() => now, 5_000, 10)).toEqual([]);
+  expect(await after.claimDue(() => now + 5_000, 5_000, 10)).toMatchObject([{ id: claimed!.id, attempts: 2 }]);
+});
+
+test("a lease counts from when the claim runs, not from when it joined the queue [R9]", async () => {
+  const store = await FileStore.open(file);
+  await createBooking(store, ana);
+
+  let now = Date.now() + 1;
+  const claim = store.claimDue(() => now, 5_000, 10);
+  now += 20_000; // longer than the lease, as if other writes were ahead in the queue
+  expect(await claim).toMatchObject([{ leasedUntil: now + 5_000 }]);
+  expect(await store.claimDue(() => now, 5_000, 10)).toEqual([]);
 });
 
 test("concurrent bookings all reach the file [R3, R4]", async () => {
