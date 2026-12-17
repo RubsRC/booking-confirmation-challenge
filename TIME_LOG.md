@@ -6,5 +6,6 @@ All times local (America/Mexico_City, UTC-6). Clock time only counts between `st
 | ---- | --------- | --------- | -------------------------------------------------------- |
 |      | pre-clock | planning  | Reading the brief and planning (outside the 4 h): 30 min |
 | 2026-12-17 13:26 | start | 1 | Clock starts with the kit commit |
+| 2026-12-17 13:35 | end | 1 | Scaffold, requirements, README skeleton |
 
 **Total on the clock:** __ h __ min
