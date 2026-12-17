@@ -85,3 +85,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** a limit of 20 unknown codes per minute per address, then 429 with `Retry-After`. No new dependency.
 - **Verified:** `npm run typecheck`, `npm test` (103 tests) and `npm run demo` pass. With curl, the 21st unknown code got a 429. 50 parallel guesses can't slip past the limit.
 - **Corrected / decided:** only lookups that find nothing count, so guests opening their own booking aren't limited. It slows one address down; it does not stop guesses spread over many addresses.
+
+### 14:36 · 6 · README and fresh clone (draft)
+- **Asked:** start milestone 6.
+- **Produced:** the README: how it works, how to run it, assumptions, and what wasn't built and how it could be.
+- **Verified:** from a fresh `git clone`: `npm install`, `npm run demo`, `npm run typecheck` and `npm test` (103 tests) pass, and the manual commands in the README work as written.
+- **Corrected / decided:** the README said Node 22, but Vitest needs 22.12 or later, so the README and `package.json` now say so.
