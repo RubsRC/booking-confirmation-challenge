@@ -19,3 +19,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** the delivery-semantics analysis and a draft plan.
 - **Verified:** read against the brief requirement by requirement.
 - **Corrected / decided:**
+
+### 13:26 · 1 · scaffold, README skeleton, requirements (draft)
+- **Asked:** requirements in our own words with IDs and acceptance checks, a TypeScript + Express + Vitest scaffold, and a README with the five required headings.
+- **Produced:** `docs/REQUIREMENTS.md` (R1–R14, ambiguities A1–A7), the scaffold with one smoke test, and the README skeleton.
+- **Verified:** `npm run typecheck` and `npm test` pass. `npm run dev` answered real requests, and a port already in use stops it with a clear error.
+- **Corrected / decided:** the AI suggested Node's built-in HTTP server and test runner; I chose Express and Vitest. A malformed JSON body returns Express's HTML error page with a stack trace; to fix with `POST /bookings` [R1].
