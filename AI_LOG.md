@@ -37,3 +37,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `FileStore` (queued writes, temp file + rename, reload on start). The booking tests, which already had the forced-repeat case, now run on both stores. New tests make the save fail with real file system errors.
 - **Verified:** `npm run typecheck` and `npm test` pass (23 tests). Two bugs added on purpose, updating memory before the save and removing the write queue, both make tests fail.
 - **Corrected / decided:** I asked for the failed-save test. A corrupt data file stops the server from starting, because starting empty would lose pending confirmations.
+
+### 13:43 · 2 · POST /bookings and GET /:code (draft)
+- **Asked:** go ahead with the two endpoints as proposed.
+- **Produced:** both endpoints, JSON errors for every failure, and the server running on the file store.
+- **Verified:** `npm run typecheck` and `npm test` pass (43 tests). With curl on the real server: 201, 200 on a repeat, 409 and 400, then the booking was still there after `kill -9` and a restart.
+- **Corrected / decided:** fixed the HTML error page with a stack trace that malformed JSON returned in the scaffold. A badly formatted code gets the same 404 as an unknown one.

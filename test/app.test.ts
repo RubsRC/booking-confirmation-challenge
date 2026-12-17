@@ -1,21 +1,131 @@
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
-import { afterAll, beforeAll, expect, test } from "vitest";
+import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
 import { createApp } from "../src/app.js";
+import { MemoryStore } from "../src/store/memory-store.js";
 
+let store: MemoryStore;
 let server: Server;
 let baseUrl: string;
 
-beforeAll(async () => {
-  server = createApp().listen(0);
+beforeEach(async () => {
+  store = new MemoryStore();
+  server = createApp(store).listen(0);
   await new Promise((resolve) => server.once("listening", resolve));
   baseUrl = `http://localhost:${(server.address() as AddressInfo).port}`;
 });
 
-afterAll(() => new Promise((resolve) => server.close(resolve)));
+afterEach(async () => {
+  vi.restoreAllMocks();
+  await new Promise((resolve) => server.close(resolve));
+});
 
-test("unknown routes return a JSON 404", async () => {
-  const res = await fetch(`${baseUrl}/no/such/route`);
-  expect(res.status).toBe(404);
-  expect(await res.json()).toEqual({ error: "not_found" });
+const ana = { reservationId: "R123", guest: "ana@example.com" };
+
+function post(body: unknown): Promise<Response> {
+  return fetch(`${baseUrl}/bookings`, {
+    method: "POST",
+    headers: { "content-type": "application/json" },
+    body: typeof body === "string" ? body : JSON.stringify(body),
+  });
+}
+
+/** The API never reveals the code, so tests read it from the store. */
+const savedCodes = () => store.records().map((r) => r.booking.code);
+
+describe("POST /bookings", () => {
+  test("creates a booking without revealing the code, also when repeated [R1, R6, R9]", async () => {
+    const first = await post(ana);
+    const repeat = await post(ana);
+    expect([first.status, repeat.status]).toEqual([201, 200]);
+
+    // An exact match, so any extra field such as the code would fail.
+    const expected = { reservationId: "R123", status: "PENDING_DELIVERY" };
+    expect(await first.json()).toEqual(expected);
+    expect(await repeat.json()).toEqual(expected);
+    expect(savedCodes()).toHaveLength(1);
+  });
+
+  test("refuses the same reservation for a different guest [R1]", async () => {
+    await post(ana);
+    const res = await post({ ...ana, guest: "bob@example.com" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "reservation_conflict" });
+  });
+
+  test.each([
+    ["missing guest", { reservationId: "R1" }],
+    ["missing reservationId", { guest: "ana" }],
+    ["empty guest", { reservationId: "R1", guest: "" }],
+    ["blank reservationId", { reservationId: "   ", guest: "ana" }],
+    ["number as reservationId", { reservationId: 0, guest: "ana" }],
+    ["an array", []],
+    ["malformed JSON", "{bad"],
+    ["an empty body", ""],
+  ])("returns a JSON 400 and saves nothing: %s [R1]", async (_case, body) => {
+    const res = await post(body);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toHaveProperty("error");
+    expect(savedCodes()).toEqual([]);
+  });
+
+  test("returns a 400 when the body is not JSON [R1]", async () => {
+    const res = await fetch(`${baseUrl}/bookings`, { method: "POST", body: "reservationId=R1" });
+    expect(res.status).toBe(400);
+  });
+
+  test("returns a 503 when no code is free [R3]", async () => {
+    vi.spyOn(store, "createBooking").mockResolvedValue({ outcome: "code_taken" });
+    const res = await post(ana);
+    expect(res.status).toBe(503);
+    expect(await res.json()).toMatchObject({ error: "no_free_code" });
+  });
+
+  test("returns a 500 without internal details when the save fails [R4]", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    vi.spyOn(store, "createBooking").mockRejectedValue(new Error("ENOSPC: disk full"));
+    const res = await post(ana);
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal_error" });
+  });
+});
+
+describe("GET /:code", () => {
+  test("returns the booking with a masked contact and no secrets [R5]", async () => {
+    await post(ana);
+    const [code] = savedCodes();
+
+    const res = await fetch(`${baseUrl}/${code}`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      confirmationCode: code,
+      reservationId: "R123",
+      guest: "a**@example.com",
+      createdAt: expect.stringMatching(/^\d{4}-\d\d-\d\dT.*Z$/),
+      delivery: { status: "PENDING", deliveredAt: null },
+    });
+  });
+
+  test("ignores case [R5]", async () => {
+    await store.createBooking(
+      { code: "a2b34", reservationId: "R1", guest: "+525512345678", createdAt: 0 },
+      {
+        id: "d1", code: "a2b34", reservationId: "R1", target: "+525512345678", status: "PENDING",
+        attempts: 0, nextAttemptAt: 0, leasedUntil: null, ackToken: "t", stuck: false,
+        lastError: null, createdAt: 0, deliveredAt: null,
+      },
+    );
+    const res = await fetch(`${baseUrl}/A2B34`);
+    expect(res.status).toBe(200);
+    expect(await res.json()).toMatchObject({ reservationId: "R1", guest: "+**" });
+  });
+
+  test.each(["zzzzz", "abcd", "abcdef", "ab-12", "%E2%82%AC1234", "no/such/route"])(
+    "returns a JSON 404: /%s [R5]",
+    async (path) => {
+      const res = await fetch(`${baseUrl}/${path}`);
+      expect(res.status).toBe(404);
+      expect(await res.json()).toEqual({ error: "not_found" });
+    },
+  );
 });
