@@ -49,3 +49,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `claimDue`, `finishAttempt`, `markDelivered` and `findDelivery` on both stores, tested by one shared suite.
 - **Verified:** `npm run typecheck` and `npm test` pass (62 tests). Removing the lease check, the attempt check or the ack check makes tests fail.
 - **Corrected / decided:** the attempt number guards the lease, so a slow worker whose lease expired can't release the lease of a newer attempt.
+
+### 13:55 · 3 · dispatcher and webhook channel (draft)
+- **Asked:** build the dispatcher and change the jitter in `PLAN.md`.
+- **Produced:** `Dispatcher` (claim, re-read status, send with a timeout, schedule the retry), `WebhookChannel`, and the server wiring with a clean shutdown.
+- **Verified:** `npm run typecheck` and `npm test` pass (80 tests), most of the dispatcher ones on a fake clock. On the real server, retries continued while the device was down and reached it once it came up. Removing the status re-read, the send timeout or the loop's error handling makes tests fail.
+- **Corrected / decided:** the plan's full jitter could resend almost immediately, before an ack had time to arrive. The AI pointed it out and I approved waiting between half and all of the backoff.
