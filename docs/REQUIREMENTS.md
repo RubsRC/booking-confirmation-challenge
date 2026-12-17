@@ -3,27 +3,27 @@
 The brief in our own words. Each requirement ends up with a test, or a documented reason it has none. The design that meets them is in [`PLAN.md`](./PLAN.md).
 
 ## Bookings and codes
-| ID | Requirement | Acceptance check |
-|---|---|---|
-| R1 | `POST /bookings` accepts a booking with a `reservationId` and a guest contact. | The brief's example body returns 201. A missing or empty field, or malformed JSON, returns 400 and stores nothing. |
-| R2 | Each booking gets a random confirmation code of 5 letters and numbers. | Every generated code matches `^[a-z0-9]{5}$` and comes from a cryptographic random source. |
-| R3 | No two bookings share a code. | A generator forced to repeat a code makes the server pick another one. 100 concurrent POSTs produce 100 distinct codes. |
-| R4 | The code is linked to its booking and saved. | After a POST, the store resolves the code to that booking. With the file store, it still does after a restart. |
-| R5 | `GET /:code` returns the booking details as JSON. | A known code returns 200 with its `reservationId`. An unknown code returns 404. |
+| ID | Requirement | Acceptance check | Covered by |
+|---|---|---|---|
+| R1 | `POST /bookings` accepts a booking with a `reservationId` and a guest contact. | The brief's example body returns 201. A missing or empty field, or malformed JSON, returns 400 and stores nothing. | `app.test.ts`: example body, repeats, conflict, and nine kinds of bad input |
+| R2 | Each booking gets a random confirmation code of 5 letters and numbers. | Every generated code matches `^[a-z0-9]{5}$` and comes from a cryptographic random source. | `code.test.ts`: format and full alphabet. Random source: no test; `src/code.ts` uses `crypto.randomInt`, checked by reading |
+| R3 | No two bookings share a code. | A generator forced to repeat a code makes the server pick another one. 100 concurrent POSTs produce 100 distinct codes. | `bookings.test.ts`: forced repeats and 100 concurrent bookings, on both stores. `e2e.test.ts`: 100 bookings over HTTP |
+| R4 | The code is linked to its booking and saved. | After a POST, the store resolves the code to that booking. With the file store, it still does after a restart. | `bookings.test.ts`, `file-store.test.ts`: restart, failed saves, crash leftovers. `e2e.test.ts`: server restart |
+| R5 | `GET /:code` returns the booking details as JSON. | A known code returns 200 with its `reservationId`. An unknown code returns 404. | `app.test.ts`: found, not found, bad format, upper case, masked contact |
 
 ## Delivery
-| ID | Requirement | Acceptance check |
-|---|---|---|
-| R6 | The confirmation reaches the guest through a separate channel, never through the POST response. | No POST response contains the code, including the response to a repeated POST. The device receives `confirmationCode` and `reservationId`. |
-| R7 | The guest's device acknowledges receipt, and only that counts as delivered. | If the channel accepts the message but no ack arrives, the delivery stays `PENDING`. A valid ack makes it `DELIVERED`, and no more attempts are made. |
-| R8 | The server keeps the confirmation and keeps trying until it is acknowledged, even if the device is offline or unreachable. | With the device offline for several attempts, the delivery stays `PENDING` and retries continue. When the device returns, it is delivered with no manual step. |
-| R9 | A guest never receives the same confirmation twice (see A1). | With the first ack lost, the server sends again, and the device acks again but displays the confirmation once. Repeated POSTs and overlapping dispatcher runs cause no extra sends. |
+| ID | Requirement | Acceptance check | Covered by |
+|---|---|---|---|
+| R6 | The confirmation reaches the guest through a separate channel, never through the POST response. | No POST response contains the code, including the response to a repeated POST. The device receives `confirmationCode` and `reservationId`. | `app.test.ts`: exact POST responses. `dispatcher.test.ts`, `channel.test.ts`: what the device receives |
+| R7 | The guest's device acknowledges receipt, and only that counts as delivered. | If the channel accepts the message but no ack arrives, the delivery stays `PENDING`. A valid ack makes it `DELIVERED`, and no more attempts are made. | `dispatcher.test.ts`: accepted but not acked, stop after ack. `app.test.ts`: ack endpoint and tokens. `e2e.test.ts`: lost acks |
+| R8 | The server keeps the confirmation and keeps trying until it is acknowledged, even if the device is offline or unreachable. | With the device offline for several attempts, the delivery stays `PENDING` and retries continue. When the device returns, it is delivered with no manual step. | `dispatcher.test.ts`: backoff, a full day offline, storage errors. `e2e.test.ts`: offline then online, restarts |
+| R9 | A guest never receives the same confirmation twice (see A1). | With the first ack lost, the server sends again, and the device acks again but displays the confirmation once. Repeated POSTs and overlapping dispatcher runs cause no extra sends. | `e2e.test.ts`: lost ack, repeated POST, device restart, overlapping copies. `deliveries.test.ts`: leases. `inbox.test.ts`: simultaneous copies |
 
 ## Constraints
-| ID | Requirement | Acceptance check |
-|---|---|---|
-| R10 | No database. Storage is in memory or a file, and reads and writes are asynchronous. | Every `Store` method returns a promise. `package.json` has no database, Redis or queue library. |
-| R11 | The guest and the channel are simulated. Nothing is sent to a real service. | The only delivery target is the local simulated device. `package.json` has no email, SMS or push library. |
+| ID | Requirement | Acceptance check | Covered by |
+|---|---|---|---|
+| R10 | No database. Storage is in memory or a file, and reads and writes are asynchronous. | Every `Store` method returns a promise. `package.json` has no database, Redis or queue library. | No test. The `Store` interface makes the compiler require promises, and Express is the only runtime dependency in `package.json` |
+| R11 | The guest and the channel are simulated. Nothing is sent to a real service. | The only delivery target is the local simulated device. `package.json` has no email, SMS or push library. | No test. The default `DEVICE_URL` is local, and Express is the only runtime dependency in `package.json` |
 
 ## Submission
 These are checked by reading the repo, not by automated tests.

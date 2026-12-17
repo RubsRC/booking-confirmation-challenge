@@ -24,7 +24,7 @@ const faults = {
   latencyMs: number("latency"),
 };
 
-const log = (line: string) => console.log(`[device] ${new Date().toISOString().slice(11, 23)} ${line}`);
+const log = (line: string) => console.log(`[device] ${new Date().toISOString().slice(11)} ${line}`);
 
 createDevice(await Inbox.open(inboxFile), apiUrl, faults, log).listen(port, (error?: Error) => {
   if (error) throw error; // e.g. port already in use

@@ -61,3 +61,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `POST /deliveries/:id/ack`, `npm run device` with offline, drop, ack-loss and latency options, a saved inbox, and end-to-end tests over real HTTP.
 - **Verified:** `npm run typecheck` and `npm test` pass (94 tests), and 11 repeated runs of the suite were stable, 3 of them under CPU load. Real run: device offline 10 s, then the code was shown once and marked `DELIVERED` on attempt 5.
 - **Corrected / decided:** the AI suggested in-memory storage and pointed out that a device restart could then show a code twice; I chose the file. One test failed at first because a previous test's slow device wrote to its log; the test setup was fixed. A bug added on purpose, removing the inbox queue, was not caught, so a test was added for it.
+
+### 14:10 · 4 · requirement coverage check (draft)
+- **Asked:** check every requirement against its tests, fill the gaps, and add a "Covered by" column to `REQUIREMENTS.md`.
+- **Produced:** the column, plus two end-to-end tests: repeated POSTs send nothing more, and 100 bookings at once with 30% dropped messages and 30% lost acks are each shown exactly once.
+- **Verified:** `npm run typecheck` and `npm test` pass (96 tests). The 100-booking test ran more than 100 times without a failure.
+- **Corrected / decided:** the AI's first version of that test opened a second store on the live server's file and wrote to it, which the design forbids; it now only reads the file. Measured the file store: about 2 ms per write with 100 bookings and 21 ms with 2,000, because each write saves the whole file.

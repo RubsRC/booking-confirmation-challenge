@@ -1,4 +1,4 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readFile, rm } from "node:fs/promises";
 import type { Server } from "node:http";
 import type { AddressInfo } from "node:net";
 import { tmpdir } from "node:os";
@@ -11,6 +11,7 @@ import { createDevice, type Faults } from "../src/device/device.js";
 import { Inbox } from "../src/device/inbox.js";
 import { Dispatcher, type DispatcherOptions } from "../src/dispatcher.js";
 import { FileStore } from "../src/store/file-store.js";
+import type { BookingRecord } from "../src/store/store.js";
 
 // The real server and the real device, over HTTP and with files, on faster timings.
 const FAST = { pollMs: 10, baseDelayMs: 40, maxDelayMs: 80, sendTimeoutMs: 500, leaseMs: 1_000 };
@@ -70,13 +71,13 @@ async function startBoth(options?: Partial<DispatcherOptions>) {
   return { api, device: await startDevice(api, placeholder.port) };
 }
 
-async function book(api: { port: number }) {
+async function book(api: { port: number }, reservationId = "R123") {
   const res = await fetch(`http://localhost:${api.port}/bookings`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ reservationId: "R123", guest: "ana@example.com" }),
+    body: JSON.stringify({ reservationId, guest: "ana@example.com" }),
   });
-  expect(res.status).toBe(201);
+  return res.status;
 }
 
 const count = (text: string) => deviceLog.filter((line) => line.includes(text)).length;
@@ -102,6 +103,39 @@ test("the guest gets the confirmation and it is acknowledged [R6, R7]", async ()
   await expectDeliveredOnce(api);
   expect(deviceLog).toHaveLength(2); // one display, one ack
 });
+
+test("repeating the POST sends nothing more, before or after delivery [R9]", async () => {
+  faults.offlineUntil = Infinity;
+  const { api } = await startBoth();
+  expect([await book(api), await book(api), await book(api)]).toEqual([201, 200, 200]);
+  await seen("offline");
+
+  faults.offlineUntil = 0;
+  await expectDeliveredOnce(api);
+  expect(await book(api)).toBe(200);
+  await expectDeliveredOnce(api);
+});
+
+test("100 bookings at once on a bad network: each is shown exactly once [R3, R8, R9]", async () => {
+  faults.dropRate = 0.3;
+  faults.ackLossRate = 0.3;
+  const { api } = await startBoth();
+  const reservations = Array.from({ length: 100 }, (_, i) => `R${i}`);
+  const statuses = await Promise.all(reservations.map((r) => book(api, r)));
+  expect(new Set(statuses)).toEqual(new Set([201]));
+
+  const pending = async () => {
+    const saved: BookingRecord[] = JSON.parse(await readFile(join(dir, "bookings.json"), "utf8"));
+    return saved.filter(({ delivery }) => delivery.status === "PENDING").length;
+  };
+  await vi.waitFor(async () => expect(await pending()).toBe(0), { timeout: 15_000, interval: 100 });
+
+  const shown = deviceLog.filter((line) => line.startsWith("DISPLAYED"));
+  expect(new Set(shown.map((line) => line.split(" ")[1])).size).toBe(100); // distinct codes
+  expect(shown.map((line) => /reservation (\w+)/.exec(line)![1]).sort()).toEqual(reservations.sort());
+  expect(count("dropped")).toBeGreaterThan(0);
+  expect(count("lost")).toBeGreaterThan(0);
+}, 20_000);
 
 test("device offline, then back online: shown once [R8, R9]", async () => {
   faults.offlineUntil = Infinity;
