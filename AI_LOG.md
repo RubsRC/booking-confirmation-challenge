@@ -9,11 +9,11 @@
 - Accepted as proposed after review:
   - The atomic file store, the store methods for leases and acks, and the two endpoints.
   - Two changes to my plan that the AI suggested: one atomic `createBooking` instead of a separate `reserveCode`, so a failure can't leave a code reserved with no booking; and a minimum wait before each retry, so an ack has time to arrive.
+  - Rate limiting on `GET /:code`, which my plan had under "Won't". The AI suggested adding it because we were ahead of time.
 - Changed or rejected, and why:
   - Express and Vitest instead of the AI's suggestion of Node's built-in server and test runner.
   - The device saves its inbox to a file instead of memory, so a restart can't show a code twice.
   - I asked for a test where the file save fails, to prove no booking or delivery is left behind.
-  - I moved rate limiting from "Won't" into the extras, because we were ahead of time.
 - Bugs or wrong claims from the AI, and how they were caught:
   - Malformed JSON returned an HTML page with a stack trace. Caught by sending a real request.
   - Nothing tested two copies reaching the device at the same moment. Caught by removing that protection on purpose and seeing every test still pass.
