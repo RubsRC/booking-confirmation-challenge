@@ -79,11 +79,11 @@ Plan for a 4-hour time-box. Requirements in my own words, with IDs, live in [`RE
 - **Could:** `/health` and simple metrics (pending count, attempts, time to delivery); structured JSON logs; a scripted demo of the failure scenarios; rate limiting on `GET /:code` (moved here from Won't, as we were ahead of time).
 - **Won't (this time-box):** real email/SMS/push, auth on `POST`, multi-instance coordination beyond the lease, code expiry, UI.
 
-## Open questions (sent to Pentice, Dec 17) and working assumptions
+## Open questions and working assumptions
+Both questions were sent on Dec 17. No answer arrived during the work, so the assumptions stand.
+
 1. "Never receive the same confirmation twice": **assumed** to mean the guest's device shows it once (it de-duplicates), since a lost ack forces a retry.
 2. Retried `POST` for the same reservation: **assumed** idempotent, returning the existing booking.
-
-If an answer arrives during the window, the affected assumption is updated in the README.
 
 ## Working agreement
 - AI (Claude Code) does most of the typing; I own every line. Rules for the session are in [`CLAUDE.md`](../CLAUDE.md).

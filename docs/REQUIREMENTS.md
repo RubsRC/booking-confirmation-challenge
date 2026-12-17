@@ -37,7 +37,7 @@ These are checked by reading the repo, not by automated tests.
 Extras are optional in the brief. They are listed under "Could" in [`PLAN.md`](./PLAN.md#scope).
 
 ## Ambiguities
-A1 and A2 were sent to Pentice as [open questions 1 and 2](./PLAN.md#open-questions-sent-to-pentice-dec-17-and-working-assumptions). The rest are our own readings.
+A1 and A2 were sent as [open questions 1 and 2](./PLAN.md#open-questions-and-working-assumptions) and got no answer during the work. The rest are our own readings.
 
 | ID | What is unclear | Working assumption | Affects |
 |---|---|---|---|

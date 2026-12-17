@@ -7,8 +7,18 @@
 
 ## Summary (written at the end)
 - Accepted as proposed after review:
+  - The atomic file store, the store methods for leases and acks, and the two endpoints.
+  - Two changes to my plan that the AI suggested: one atomic `createBooking` instead of a separate `reserveCode`, so a failure can't leave a code reserved with no booking; and a minimum wait before each retry, so an ack has time to arrive.
 - Changed or rejected, and why:
-- Bugs or wrong claims from the AI, and how I caught them:
+  - Express and Vitest instead of the AI's suggestion of Node's built-in server and test runner.
+  - The device saves its inbox to a file instead of memory, so a restart can't show a code twice.
+  - I asked for a test where the file save fails, to prove no booking or delivery is left behind.
+  - I moved rate limiting from "Won't" into the extras, because we were ahead of time.
+- Bugs or wrong claims from the AI, and how they were caught:
+  - Malformed JSON returned an HTML page with a stack trace. Caught by sending a real request.
+  - Nothing tested two copies reaching the device at the same moment. Caught by removing that protection on purpose and seeing every test still pass.
+  - A new test wrote to the live server's data file, which the design forbids. Caught by rereading it before the commit.
+  - Hundreds of hanging devices could delay new guests, though a code comment said they couldn't, and a lease could expire before it was saved. Caught by the full code review I asked for, with measurements.
 - Checks I ran myself:
 
 ## Entries
@@ -20,79 +30,79 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Verified:** read against the brief requirement by requirement.
 - **Corrected / decided:**
 
-### 13:26 · 1 · scaffold, README skeleton, requirements (draft)
+### 13:26 · 1 · scaffold, README skeleton, requirements
 - **Asked:** requirements in our own words with IDs and acceptance checks, a TypeScript + Express + Vitest scaffold, and a README with the five required headings.
 - **Produced:** `docs/REQUIREMENTS.md` (R1–R14, ambiguities A1–A7), the scaffold with one smoke test, and the README skeleton.
 - **Verified:** `npm run typecheck` and `npm test` pass. `npm run dev` answered real requests, and a port already in use stops it with a clear error.
 - **Corrected / decided:** the AI suggested Node's built-in HTTP server and test runner; I chose Express and Vitest. A malformed JSON body returns Express's HTML error page with a stack trace; to fix with `POST /bookings` [R1].
 
-### 13:37 · 2 · store and code generator (draft)
+### 13:37 · 2 · store and code generator
 - **Asked:** start milestone 2 with the store.
 - **Produced:** the async `Store` interface, `MemoryStore`, the code generator, and `createBooking` with a bounded retry on collision.
 - **Verified:** `npm run typecheck` and `npm test` pass (9 tests), including 100 concurrent bookings with forced collisions. Removing the uniqueness check from the store makes 3 tests fail, so they do cover it.
 - **Corrected / decided:** `PLAN.md` had a separate `reserveCode` step. The AI proposed merging it into one atomic `createBooking`, so a failure can't leave a code reserved with no booking. I approved it and the plan was updated.
 
-### 13:41 · 2 · file store (draft)
+### 13:41 · 2 · file store
 - **Asked:** tests for a generator forced to repeat a code, and for a failed file save that must leave no booking or delivery behind.
 - **Produced:** `FileStore` (queued writes, temp file + rename, reload on start). The booking tests, which already had the forced-repeat case, now run on both stores. New tests make the save fail with real file system errors.
 - **Verified:** `npm run typecheck` and `npm test` pass (23 tests). Two bugs added on purpose, updating memory before the save and removing the write queue, both make tests fail.
 - **Corrected / decided:** I asked for the failed-save test. A corrupt data file stops the server from starting, because starting empty would lose pending confirmations.
 
-### 13:43 · 2 · POST /bookings and GET /:code (draft)
+### 13:43 · 2 · POST /bookings and GET /:code
 - **Asked:** go ahead with the two endpoints as proposed.
 - **Produced:** both endpoints, JSON errors for every failure, and the server running on the file store.
 - **Verified:** `npm run typecheck` and `npm test` pass (43 tests). With curl on the real server: 201, 200 on a repeat, 409 and 400, then the booking was still there after `kill -9` and a restart.
 - **Corrected / decided:** fixed the HTML error page with a stack trace that malformed JSON returned in the scaffold. A badly formatted code gets the same 404 as an unknown one.
 
-### 13:52 · 3 · store methods for lease, retry and ack (draft)
+### 13:52 · 3 · store methods for lease, retry and ack
 - **Asked:** start milestone 3, beginning with the store methods.
 - **Produced:** `claimDue`, `finishAttempt`, `markDelivered` and `findDelivery` on both stores, tested by one shared suite.
 - **Verified:** `npm run typecheck` and `npm test` pass (62 tests). Removing the lease check, the attempt check or the ack check makes tests fail.
 - **Corrected / decided:** the attempt number guards the lease, so a slow worker whose lease expired can't release the lease of a newer attempt.
 
-### 13:55 · 3 · dispatcher and webhook channel (draft)
+### 13:55 · 3 · dispatcher and webhook channel
 - **Asked:** build the dispatcher and change the jitter in `PLAN.md`.
 - **Produced:** `Dispatcher` (claim, re-read status, send with a timeout, schedule the retry), `WebhookChannel`, and the server wiring with a clean shutdown.
 - **Verified:** `npm run typecheck` and `npm test` pass (80 tests), most of the dispatcher ones on a fake clock. On the real server, retries continued while the device was down and reached it once it came up. Removing the status re-read, the send timeout or the loop's error handling makes tests fail.
 - **Corrected / decided:** the plan's full jitter could resend almost immediately, before an ack had time to arrive. The AI pointed it out and I approved waiting between half and all of the backoff.
 
-### 13:59 · 3 · ack endpoint and simulated device (draft)
+### 13:59 · 3 · ack endpoint and simulated device
 - **Asked:** build the ack endpoint and the device, and save the device's received codes to a file instead of keeping them in memory.
 - **Produced:** `POST /deliveries/:id/ack`, `npm run device` with offline, drop, ack-loss and latency options, a saved inbox, and end-to-end tests over real HTTP.
 - **Verified:** `npm run typecheck` and `npm test` pass (94 tests), and 11 repeated runs of the suite were stable, 3 of them under CPU load. Real run: device offline 10 s, then the code was shown once and marked `DELIVERED` on attempt 5.
 - **Corrected / decided:** the AI suggested in-memory storage and pointed out that a device restart could then show a code twice; I chose the file. One test failed at first because a previous test's slow device wrote to its log; the test setup was fixed. A bug added on purpose, removing the inbox queue, was not caught, so a test was added for it.
 
-### 14:10 · 4 · requirement coverage check (draft)
+### 14:10 · 4 · requirement coverage check
 - **Asked:** check every requirement against its tests, fill the gaps, and add a "Covered by" column to `REQUIREMENTS.md`.
 - **Produced:** the column, plus two end-to-end tests: repeated POSTs send nothing more, and 100 bookings at once with 30% dropped messages and 30% lost acks are each shown exactly once.
 - **Verified:** `npm run typecheck` and `npm test` pass (96 tests). The 100-booking test ran more than 100 times without a failure.
 - **Corrected / decided:** the AI's first version of that test opened a second store on the live server's file and wrote to it, which the design forbids; it now only reads the file. Measured the file store: about 2 ms per write with 100 bookings and 21 ms with 2,000, because each write saves the whole file.
 
-### 14:22 · 5 · demo (draft)
+### 14:22 · 5 · demo
 - **Asked:** start the extras with the demo.
 - **Produced:** `npm run demo`, which runs the real server and device as separate processes through four failure scenarios and checks each result.
 - **Verified:** it passes in about 25 s and leaves no processes or files behind, also after Ctrl+C. With a device that forgets its inbox it fails with "R3 was shown 2 times", so its checks work.
 - **Corrected / decided:** the typecheck caught an untyped response in the first version.
 
-### 14:24 · 5 · health endpoint (draft)
+### 14:24 · 5 · health endpoint
 - **Asked:** `/health` with simple metrics.
 - **Produced:** `GET /health` with pending, stuck and delivered counts, total attempts, and median and maximum time to delivery.
 - **Verified:** `npm run typecheck` and `npm test` pass (99 tests), and a real request with the device down shows the pending delivery and its attempts.
-- **Corrected / decided:**
+- **Corrected / decided:** nothing to correct.
 
-### 14:25 · 5 · rate limit on GET /:code (draft)
+### 14:25 · 5 · rate limit on GET /:code
 - **Asked:** include the rate limit that `PLAN.md` had under "Won't", since we were ahead of time.
 - **Produced:** a limit of 20 unknown codes per minute per address, then 429 with `Retry-After`. No new dependency.
 - **Verified:** `npm run typecheck`, `npm test` (103 tests) and `npm run demo` pass. With curl, the 21st unknown code got a 429. 50 parallel guesses can't slip past the limit.
 - **Corrected / decided:** only lookups that find nothing count, so guests opening their own booking aren't limited. It slows one address down; it does not stop guesses spread over many addresses.
 
-### 14:36 · 6 · README and fresh clone (draft)
+### 14:36 · 6 · README and fresh clone
 - **Asked:** start milestone 6.
 - **Produced:** the README: how it works, how to run it, assumptions, and what wasn't built and how it could be.
 - **Verified:** from a fresh `git clone`: `npm install`, `npm run demo`, `npm run typecheck` and `npm test` (103 tests) pass, and the manual commands in the README work as written.
 - **Corrected / decided:** the README said Node 22, but Vitest needs 22.12 or later, so the README and `package.json` now say so.
 
-### 14:41 · 6 · extra task: code review and fixes (draft)
+### 14:41 · 6 · extra task: code review and fixes
 - **Asked:** a critical review of the whole codebase, findings first. Then I approved the fixes and asked for this extra task to be logged.
 - **Produced:** seven findings. Fixed with tests: devices that hang could delay new guests, a lease could expire before it was saved, one-letter names weren't masked, and data files of the wrong shape gave an unclear error. Fixed without a test: a power cut could undo the last save. Documented in the README: slow bursts, and guest contacts compared exactly.
 - **Verified:** `npm run typecheck`, `npm test` (116 tests) and `npm run demo` pass. With 1,000 hanging devices, a new guest's first send went from 98 s to about 2 s. The tests for the two delivery fixes fail against the old code.
