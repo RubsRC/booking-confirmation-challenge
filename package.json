@@ -8,6 +8,7 @@
   },
   "scripts": {
     "dev": "tsx watch src/server.ts",
+    "device": "tsx src/device/main.ts",
     "typecheck": "tsc --noEmit",
     "test": "vitest run"
   },

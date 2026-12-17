@@ -39,7 +39,7 @@ Plan for a 4-hour time-box. Requirements in my own words, with IDs, live in [`RE
 - **Dispatcher**: polls for due `PENDING` deliveries, takes a lease, sends, and schedules the next attempt with exponential backoff (base 1 s, cap 60 s, configurable) and jitter between half and all of it, so there is always time for an ack before a resend. It never gives up; after N attempts it flags the delivery as `stuck` for alerting and keeps trying.
 - **Channel**: an interface; the implementation is a webhook to the simulated device. A 2xx means "transport accepted", not "delivered". Only the ack marks a delivery `DELIVERED`.
 - **Ack**: `POST /deliveries/:id/ack` with a per-delivery random token, so an ack can't be forged by guessing an id.
-- **Simulated device**: a separate small server with switches for being offline for N seconds, dropping messages, losing acks, and latency. It keeps the set of codes it has seen and logs `DISPLAYED` once per code.
+- **Simulated device**: a separate small server with switches for being offline for N seconds, dropping messages, losing acks, and latency. It saves received confirmations to a small inbox file, so it still recognizes repeats after a restart, and logs `DISPLAYED` once per code.
 
 ### API
 | Method & path | Behavior |

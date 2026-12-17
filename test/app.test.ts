@@ -129,3 +129,40 @@ describe("GET /:code", () => {
     },
   );
 });
+
+describe("POST /deliveries/:id/ack", () => {
+  const ack = (id: string, body: unknown) =>
+    fetch(`${baseUrl}/deliveries/${id}/ack`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(body),
+    });
+
+  test("marks the delivery as delivered, and can be repeated [R7]", async () => {
+    await post(ana);
+    const { booking, delivery } = store.records()[0]!;
+
+    expect((await ack(delivery.id, { token: delivery.ackToken })).status).toBe(204);
+    const first = await store.findDelivery(delivery.id);
+    expect((await ack(delivery.id, { token: delivery.ackToken })).status).toBe(204);
+    expect(await store.findDelivery(delivery.id)).toEqual(first);
+
+    const details = await (await fetch(`${baseUrl}/${booking.code}`)).json();
+    expect(details).toMatchObject({ delivery: { status: "DELIVERED", deliveredAt: expect.any(String) } });
+    expect(await (await post(ana)).json()).toEqual({ reservationId: "R123", status: "DELIVERED" });
+  });
+
+  test.each([[{ token: "wrong" }], [{ token: "" }], [{ token: 5 }], [{}]])(
+    "refuses a wrong or missing token: %j [R7]",
+    async (body) => {
+      await post(ana);
+      const { delivery } = store.records()[0]!;
+      expect((await ack(delivery.id, body)).status).toBe(401);
+      expect((await store.findDelivery(delivery.id))?.status).toBe("PENDING");
+    },
+  );
+
+  test("returns a 404 for an unknown delivery [R7]", async () => {
+    expect((await ack("nope", { token: "t" })).status).toBe(404);
+  });
+});

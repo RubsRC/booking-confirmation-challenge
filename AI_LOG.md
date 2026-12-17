@@ -55,3 +55,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `Dispatcher` (claim, re-read status, send with a timeout, schedule the retry), `WebhookChannel`, and the server wiring with a clean shutdown.
 - **Verified:** `npm run typecheck` and `npm test` pass (80 tests), most of the dispatcher ones on a fake clock. On the real server, retries continued while the device was down and reached it once it came up. Removing the status re-read, the send timeout or the loop's error handling makes tests fail.
 - **Corrected / decided:** the plan's full jitter could resend almost immediately, before an ack had time to arrive. The AI pointed it out and I approved waiting between half and all of the backoff.
+
+### 13:59 · 3 · ack endpoint and simulated device (draft)
+- **Asked:** build the ack endpoint and the device, and save the device's received codes to a file instead of keeping them in memory.
+- **Produced:** `POST /deliveries/:id/ack`, `npm run device` with offline, drop, ack-loss and latency options, a saved inbox, and end-to-end tests over real HTTP.
+- **Verified:** `npm run typecheck` and `npm test` pass (94 tests), and 11 repeated runs of the suite were stable, 3 of them under CPU load. Real run: device offline 10 s, then the code was shown once and marked `DELIVERED` on attempt 5.
+- **Corrected / decided:** the AI suggested in-memory storage and pointed out that a device restart could then show a code twice; I chose the file. One test failed at first because a previous test's slow device wrote to its log; the test setup was fixed. A bug added on purpose, removing the inbox queue, was not caught, so a test was added for it.
