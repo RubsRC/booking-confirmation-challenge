@@ -1,10 +1,11 @@
 import { timingSafeEqual } from "node:crypto";
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { createBooking, NoFreeCodeError } from "./bookings.js";
+import { GuessLimiter } from "./guess-limiter.js";
 import type { BookingRecord, Store } from "./store/store.js";
 
 /** Builds the API without listening, so tests can run it on any port. */
-export function createApp(store: Store): Express {
+export function createApp(store: Store, limiter = new GuessLimiter()): Express {
   const app = express();
   app.use(express.json());
 
@@ -55,11 +56,23 @@ export function createApp(store: Store): Express {
   // One-segment routes such as /health must go above this one.
   app.get("/:code", async (req, res) => {
     const code = req.params.code.toLowerCase();
-    const record = /^[a-z0-9]{5}$/.test(code) ? await store.findByCode(code) : undefined;
+    if (!/^[a-z0-9]{5}$/.test(code)) {
+      res.status(404).json({ error: "not_found" }); // not a possible code, so not a guess
+      return;
+    }
+    const client = req.ip ?? "unknown";
+    const waitMs = limiter.take(client);
+    if (waitMs > 0) {
+      res.set("Retry-After", String(Math.ceil(waitMs / 1_000)));
+      res.status(429).json({ error: "too_many_unknown_codes" });
+      return;
+    }
+    const record = await store.findByCode(code);
     if (!record) {
       res.status(404).json({ error: "not_found" });
       return;
     }
+    limiter.giveBack(client);
     res.json(bookingDetails(record));
   });
 

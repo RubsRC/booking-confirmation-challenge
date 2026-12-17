@@ -45,7 +45,7 @@ Plan for a 4-hour time-box. Requirements in my own words, with IDs, live in [`RE
 | Method & path | Behavior |
 |---|---|
 | `POST /bookings` `{ reservationId, guest }` | 201 with `{ reservationId, status: "PENDING_DELIVERY" }` (no code in the response). Same reservation and guest again → 200, same booking. Same reservation, different guest → 409. |
-| `GET /:code` | Code must match `^[a-z0-9]{5}$` (case-insensitive). 200 with booking details (guest contact masked) and delivery status; 404 if unknown. |
+| `GET /:code` | Code must match `^[a-z0-9]{5}$` (case-insensitive). 200 with booking details (guest contact masked) and delivery status; 404 if unknown; 429 after 20 unknown codes in a minute from one address (extra). |
 | `POST /deliveries/:id/ack` `{ token }` | 204; idempotent; 401 on a wrong token. |
 | `GET /health` | Liveness plus delivery counts, attempts and time to delivery (extra). |
 
@@ -76,8 +76,8 @@ Plan for a 4-hour time-box. Requirements in my own words, with IDs, live in [`RE
 ## Scope
 - **Must:** everything in `REQUIREMENTS.md`.
 - **Should:** file store with restart recovery; delivery status in `GET /:code`.
-- **Could:** `/health` and simple metrics (pending count, attempts, time to delivery); structured JSON logs; a scripted demo of the failure scenarios.
-- **Won't (this time-box):** real email/SMS/push, auth on `POST`, rate limiting on `GET /:code`, multi-instance coordination beyond the lease, code expiry, UI.
+- **Could:** `/health` and simple metrics (pending count, attempts, time to delivery); structured JSON logs; a scripted demo of the failure scenarios; rate limiting on `GET /:code` (moved here from Won't, as we were ahead of time).
+- **Won't (this time-box):** real email/SMS/push, auth on `POST`, multi-instance coordination beyond the lease, code expiry, UI.
 
 ## Open questions (sent to Pentice, Dec 17) and working assumptions
 1. "Never receive the same confirmation twice": **assumed** to mean the guest's device shows it once (it de-duplicates), since a lost ack forces a retry.

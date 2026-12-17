@@ -79,3 +79,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `GET /health` with pending, stuck and delivered counts, total attempts, and median and maximum time to delivery.
 - **Verified:** `npm run typecheck` and `npm test` pass (99 tests), and a real request with the device down shows the pending delivery and its attempts.
 - **Corrected / decided:**
+
+### 14:25 · 5 · rate limit on GET /:code (draft)
+- **Asked:** include the rate limit that `PLAN.md` had under "Won't", since we were ahead of time.
+- **Produced:** a limit of 20 unknown codes per minute per address, then 429 with `Retry-After`. No new dependency.
+- **Verified:** `npm run typecheck`, `npm test` (103 tests) and `npm run demo` pass. With curl, the 21st unknown code got a 429. 50 parallel guesses can't slip past the limit.
+- **Corrected / decided:** only lookups that find nothing count, so guests opening their own booking aren't limited. It slows one address down; it does not stop guesses spread over many addresses.

@@ -176,3 +176,33 @@ test("GET /health reports delivery counts and no guest data", async () => {
     deliveries: { pending: 1, stuck: 0, delivered: 0, attempts: 0, timeToDeliveryMs: null },
   });
 });
+
+describe("guessing codes", () => {
+  const get = (code: string) => fetch(`${baseUrl}/${code}`);
+
+  test("20 unknown codes in a minute, then 429, even for parallel requests and real codes [R5]", async () => {
+    await post(ana);
+    const [code] = savedCodes();
+
+    const guesses = await Promise.all(Array.from({ length: 50 }, () => get("zzzzz")));
+    expect(guesses.filter((r) => r.status === 404)).toHaveLength(20);
+    const refused = guesses.filter((r) => r.status === 429);
+    expect(refused).toHaveLength(30);
+    expect(Number(refused[0]!.headers.get("retry-after"))).toBeGreaterThan(0);
+    expect(await refused[0]!.json()).toEqual({ error: "too_many_unknown_codes" });
+
+    expect((await get(code!)).status).toBe(429); // a blocked client can't confirm a lucky guess
+    expect((await post({ ...ana, reservationId: "R2" })).status).toBe(201); // the rest still works
+    expect((await get("health")).status).toBe(200);
+  });
+
+  test("real codes and impossible codes don't count [R5]", async () => {
+    await post(ana);
+    const [code] = savedCodes();
+    for (let i = 0; i < 30; i++) {
+      expect((await get(code!)).status).toBe(200);
+      expect((await get("favicon.ico")).status).toBe(404);
+    }
+    expect((await get("zzzzz")).status).toBe(404);
+  });
+});
