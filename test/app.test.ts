@@ -166,3 +166,13 @@ describe("POST /deliveries/:id/ack", () => {
     expect((await ack("nope", { token: "t" })).status).toBe(404);
   });
 });
+
+test("GET /health reports delivery counts and no guest data", async () => {
+  await post(ana);
+  const res = await fetch(`${baseUrl}/health`);
+  expect(res.status).toBe(200);
+  expect(await res.json()).toEqual({
+    status: "ok",
+    deliveries: { pending: 1, stuck: 0, delivered: 0, attempts: 0, timeToDeliveryMs: null },
+  });
+});

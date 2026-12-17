@@ -73,3 +73,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `npm run demo`, which runs the real server and device as separate processes through four failure scenarios and checks each result.
 - **Verified:** it passes in about 25 s and leaves no processes or files behind, also after Ctrl+C. With a device that forgets its inbox it fails with "R3 was shown 2 times", so its checks work.
 - **Corrected / decided:** the typecheck caught an untyped response in the first version.
+
+### 14:24 · 5 · health endpoint (draft)
+- **Asked:** `/health` with simple metrics.
+- **Produced:** `GET /health` with pending, stuck and delivered counts, total attempts, and median and maximum time to delivery.
+- **Verified:** `npm run typecheck` and `npm test` pass (99 tests), and a real request with the device down shows the pending delivery and its attempts.
+- **Corrected / decided:**

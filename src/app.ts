@@ -48,7 +48,11 @@ export function createApp(store: Store): Express {
     res.status(204).end();
   });
 
-  // One-segment routes added later must go above this one.
+  app.get("/health", async (_req, res) => {
+    res.json({ status: "ok", deliveries: await store.stats() });
+  });
+
+  // One-segment routes such as /health must go above this one.
   app.get("/:code", async (req, res) => {
     const code = req.params.code.toLowerCase();
     const record = /^[a-z0-9]{5}$/.test(code) ? await store.findByCode(code) : undefined;

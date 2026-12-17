@@ -39,6 +39,16 @@ export interface AttemptResult {
   stuck: boolean;
 }
 
+export interface DeliveryStats {
+  pending: number;
+  /** Pending deliveries that are flagged for alerting. */
+  stuck: number;
+  delivered: number;
+  attempts: number;
+  /** From booking to ack. Null until something is delivered. */
+  timeToDeliveryMs: { median: number; max: number } | null;
+}
+
 /** Every method is async, so the storage behind it can change without touching callers. */
 export interface Store {
   /**
@@ -66,4 +76,6 @@ export interface Store {
 
   /** Final: no more attempts. Returns false if it was already delivered or doesn't exist. */
   markDelivered(id: string, now: number): Promise<boolean>;
+
+  stats(): Promise<DeliveryStats>;
 }

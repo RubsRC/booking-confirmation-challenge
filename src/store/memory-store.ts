@@ -1,4 +1,12 @@
-import type { AttemptResult, Booking, BookingRecord, CreateResult, Delivery, Store } from "./store.js";
+import type {
+  AttemptResult,
+  Booking,
+  BookingRecord,
+  CreateResult,
+  Delivery,
+  DeliveryStats,
+  Store,
+} from "./store.js";
 
 /** Stored records are never modified in place, only replaced, so copies of the store can share them. */
 export class MemoryStore implements Store {
@@ -55,6 +63,23 @@ export class MemoryStore implements Store {
     if (record?.delivery.status !== "PENDING") return false;
     this.update(record, { status: "DELIVERED", deliveredAt: now, leasedUntil: null, stuck: false });
     return true;
+  }
+
+  async stats(): Promise<DeliveryStats> {
+    const stats: DeliveryStats = { pending: 0, stuck: 0, delivered: 0, attempts: 0, timeToDeliveryMs: null };
+    const times: number[] = [];
+    for (const { delivery: d } of this.byCode.values()) {
+      stats.attempts += d.attempts;
+      if (d.stuck) stats.stuck++;
+      if (d.deliveredAt === null) stats.pending++;
+      else times.push(d.deliveredAt - d.createdAt);
+    }
+    stats.delivered = times.length;
+    if (times.length > 0) {
+      times.sort((a, b) => a - b);
+      stats.timeToDeliveryMs = { median: times[Math.floor((times.length - 1) / 2)]!, max: times.at(-1)! };
+    }
+    return stats;
   }
 
   records(): BookingRecord[] {

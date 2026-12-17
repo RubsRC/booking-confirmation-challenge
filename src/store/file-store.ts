@@ -1,6 +1,14 @@
 import { readJsonList, serialQueue, writeJsonList } from "../json-file.js";
 import { MemoryStore } from "./memory-store.js";
-import type { AttemptResult, Booking, BookingRecord, CreateResult, Delivery, Store } from "./store.js";
+import type {
+  AttemptResult,
+  Booking,
+  BookingRecord,
+  CreateResult,
+  Delivery,
+  DeliveryStats,
+  Store,
+} from "./store.js";
 
 /**
  * Keeps everything in one JSON file. Made for a single server process.
@@ -49,6 +57,10 @@ export class FileStore implements Store {
 
   markDelivered(id: string, now: number): Promise<boolean> {
     return this.change((draft) => draft.markDelivered(id, now), Boolean);
+  }
+
+  stats(): Promise<DeliveryStats> {
+    return this.current.stats();
   }
 
   /** Runs changes one at a time, and saves only those that changed something. */

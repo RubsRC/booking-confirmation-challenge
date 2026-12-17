@@ -24,6 +24,7 @@ npm run device -- --offline 10 --ack-loss 0.3     # also --drop 0.3 and --latenc
 curl -X POST http://localhost:3000/bookings -H 'content-type: application/json' \
   -d '{"reservationId": "R123", "guest": "ana@example.com"}'
 curl http://localhost:3000/a2b34                  # use the code the device displayed
+curl http://localhost:3000/health                 # pending, stuck and delivered counts, time to delivery
 ```
 
 ## ASSUMPTIONS

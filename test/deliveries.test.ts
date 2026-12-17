@@ -84,6 +84,28 @@ describe.each(stores)("deliveries on %s", (_name, openStore) => {
     expect(await store.claimDue(due + 3_000, LEASE, 1)).toMatchObject([{ id: second.id }]);
   });
 
+  test("stats count pending, stuck and delivered, and time from booking to ack", async () => {
+    const none = { pending: 0, stuck: 0, delivered: 0, attempts: 0, timeToDeliveryMs: null };
+    expect(await (await openStore()).stats()).toEqual(none);
+    expect(await store.stats()).toEqual({ ...none, pending: 1 });
+
+    const [second, third] = [await book("R2"), await book("R3")];
+    await store.claimDue(Date.now() + 1, LEASE, 10);
+    await store.finishAttempt(id, 1, { ...retryAt(due + 1_000), stuck: true });
+    await store.markDelivered(second.id, second.createdAt + 100);
+    await store.markDelivered(third.id, third.createdAt + 900);
+    expect(await store.stats()).toEqual({
+      pending: 1,
+      stuck: 1,
+      delivered: 2,
+      attempts: 3,
+      timeToDeliveryMs: { median: 100, max: 900 },
+    });
+
+    await store.markDelivered(id, due + 5_000); // delivered at last, so no longer stuck
+    expect(await store.stats()).toMatchObject({ pending: 0, stuck: 0, delivered: 3 });
+  });
+
   test("unknown ids change nothing", async () => {
     expect(await store.findDelivery("nope")).toBeUndefined();
     expect(await store.markDelivered("nope", due)).toBe(false);

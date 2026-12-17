@@ -47,7 +47,7 @@ Plan for a 4-hour time-box. Requirements in my own words, with IDs, live in [`RE
 | `POST /bookings` `{ reservationId, guest }` | 201 with `{ reservationId, status: "PENDING_DELIVERY" }` (no code in the response). Same reservation and guest again → 200, same booking. Same reservation, different guest → 409. |
 | `GET /:code` | Code must match `^[a-z0-9]{5}$` (case-insensitive). 200 with booking details (guest contact masked) and delivery status; 404 if unknown. |
 | `POST /deliveries/:id/ack` `{ token }` | 204; idempotent; 401 on a wrong token. |
-| `GET /health` | Liveness plus pending-delivery count (extra). |
+| `GET /health` | Liveness plus delivery counts, attempts and time to delivery (extra). |
 
 ### Data
 - **Booking**: `code`, `reservationId`, `guest`, `createdAt`
