@@ -5,7 +5,26 @@ Creates bookings with a unique 5-character code and delivers the confirmation to
 Requirements: [`docs/REQUIREMENTS.md`](docs/REQUIREMENTS.md) · Design: [`docs/PLAN.md`](docs/PLAN.md)
 
 ## HOW TO RUN
-_To be written._
+Needs Node 22 or later.
+
+```sh
+npm install
+npm run demo   # about 25 s: offline device, lost acks, device restart, server killed mid-delivery
+npm test
+```
+
+To try it by hand, run the server and the simulated guest device in two terminals:
+
+```sh
+npm run dev                                       # API on http://localhost:3000
+npm run device -- --offline 10 --ack-loss 0.3     # also --drop 0.3 and --latency 200 (ms)
+```
+
+```sh
+curl -X POST http://localhost:3000/bookings -H 'content-type: application/json' \
+  -d '{"reservationId": "R123", "guest": "ana@example.com"}'
+curl http://localhost:3000/a2b34                  # use the code the device displayed
+```
 
 ## ASSUMPTIONS
 _To be written. Working assumptions are in [`docs/PLAN.md`](docs/PLAN.md) for now._

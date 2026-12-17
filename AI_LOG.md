@@ -67,3 +67,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** the column, plus two end-to-end tests: repeated POSTs send nothing more, and 100 bookings at once with 30% dropped messages and 30% lost acks are each shown exactly once.
 - **Verified:** `npm run typecheck` and `npm test` pass (96 tests). The 100-booking test ran more than 100 times without a failure.
 - **Corrected / decided:** the AI's first version of that test opened a second store on the live server's file and wrote to it, which the design forbids; it now only reads the file. Measured the file store: about 2 ms per write with 100 bookings and 21 ms with 2,000, because each write saves the whole file.
+
+### 14:22 · 5 · demo (draft)
+- **Asked:** start the extras with the demo.
+- **Produced:** `npm run demo`, which runs the real server and device as separate processes through four failure scenarios and checks each result.
+- **Verified:** it passes in about 25 s and leaves no processes or files behind, also after Ctrl+C. With a device that forgets its inbox it fails with "R3 was shown 2 times", so its checks work.
+- **Corrected / decided:** the typecheck caught an untyped response in the first version.
