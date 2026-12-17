@@ -98,10 +98,14 @@ function bookingDetails({ booking, delivery }: BookingRecord) {
   };
 }
 
-/** ana@example.com → a**@example.com; anything that isn't an email keeps only its first character. */
+/**
+ * ana@example.com → a**@example.com; anything that isn't an email keeps only its first
+ * character. A one-character name is hidden too, or the mask would show all of it.
+ */
 function maskContact(contact: string): string {
   const at = contact.lastIndexOf("@");
-  return `${[...contact][0]}**${at > 0 ? contact.slice(at) : ""}`;
+  const name = [...(at > 0 ? contact.slice(0, at) : contact)];
+  return `${name.length > 1 ? name[0] : "*"}**${at > 0 ? contact.slice(at) : ""}`;
 }
 
 function nonEmptyString(value: unknown): string | undefined {

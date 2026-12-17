@@ -15,7 +15,8 @@ export class Inbox {
   ) {}
 
   static async open(path: string): Promise<Inbox> {
-    return new Inbox(path, await readJsonList<InboxItem>(path));
+    const items = await readJsonList<InboxItem>(path, (i) => typeof i?.confirmationCode === "string");
+    return new Inbox(path, items);
   }
 
   /**

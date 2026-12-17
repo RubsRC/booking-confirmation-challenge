@@ -106,6 +106,18 @@ describe("GET /:code", () => {
     });
   });
 
+  test.each([
+    ["ana@example.com", "a**@example.com"],
+    ["a@example.com", "***@example.com"],
+    ["+525512345678", "+**"],
+    ["x", "***"],
+    ["@", "***"],
+  ])("masks the contact %s as %s [R5]", async (guest, masked) => {
+    await post({ reservationId: "R1", guest });
+    const details = await (await fetch(`${baseUrl}/${savedCodes()[0]}`)).json();
+    expect(details).toMatchObject({ guest: masked });
+  });
+
   test("ignores case [R5]", async () => {
     await store.createBooking(
       { code: "a2b34", reservationId: "R1", guest: "+525512345678", createdAt: 0 },

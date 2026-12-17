@@ -26,7 +26,11 @@ export class FileStore implements Store {
   ) {}
 
   static async open(path: string): Promise<FileStore> {
-    return new FileStore(path, new MemoryStore(await readJsonList<BookingRecord>(path)));
+    const records = await readJsonList<BookingRecord>(
+      path,
+      (r) => typeof r?.booking?.code === "string" && typeof r.delivery?.id === "string",
+    );
+    return new FileStore(path, new MemoryStore(records));
   }
 
   createBooking(booking: Booking, delivery: Delivery): Promise<CreateResult> {

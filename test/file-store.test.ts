@@ -93,7 +93,15 @@ test("a half-written temp file from a crash is ignored [R4]", async () => {
   expect((await createBooking(store, bob)).outcome).toBe("created");
 });
 
-test("a corrupt data file stops the start instead of losing bookings [R8]", async () => {
-  await writeFile(file, "{oops");
-  await expect(FileStore.open(file)).rejects.toThrow(/not valid JSON/);
+test.each([
+  ["broken JSON", "{oops", /not valid JSON/],
+  ["an empty file", "", /not valid JSON/],
+  ["an object", "{}", /expected data/],
+  ["null", "null", /expected data/],
+  ["a list of something else", "[1, null]", /expected data/],
+  ["a booking without its delivery", '[{"booking":{"code":"aaaaa"}}]', /expected data/],
+])("a damaged data file stops the start instead of losing bookings: %s [R8]", async (_case, text, error) => {
+  await writeFile(file, text);
+  await expect(FileStore.open(file)).rejects.toThrow(error);
+  expect(await readFile(file, "utf8")).toBe(text); // left as it was, for someone to repair
 });
