@@ -1,0 +1,77 @@
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import { createBooking } from "../src/bookings.js";
+import { FileStore } from "../src/store/file-store.js";
+
+let dir: string;
+let file: string;
+beforeEach(async () => {
+  dir = await mkdtemp(join(tmpdir(), "bookings-"));
+  file = join(dir, "bookings.json");
+});
+afterEach(() => rm(dir, { recursive: true, force: true }));
+
+const ana = { reservationId: "R1", guest: "ana@example.com" };
+const bob = { reservationId: "R2", guest: "bob@example.com" };
+
+test("bookings and deliveries survive a restart [R4, R8]", async () => {
+  const before = await FileStore.open(file);
+  await createBooking(before, ana, () => "aaaaa");
+
+  const after = await FileStore.open(file);
+  expect(await after.findByCode("aaaaa")).toEqual(await before.findByCode("aaaaa"));
+  expect((await createBooking(after, ana)).outcome).toBe("existing");
+});
+
+test("concurrent bookings all reach the file [R3, R4]", async () => {
+  const store = await FileStore.open(file);
+  await Promise.all(
+    Array.from({ length: 50 }, (_, i) => createBooking(store, { reservationId: `R${i}`, guest: "ana" })),
+  );
+  expect(JSON.parse(await readFile(file, "utf8"))).toHaveLength(50);
+});
+
+// Real file system errors: a directory sits where the store needs to write.
+test.each([
+  ["writing the temp file", () => `${file}.tmp`],
+  ["replacing the data file", () => file],
+])("a save that fails while %s leaves no booking or delivery behind [R4]", async (_step, blockedPath) => {
+  const store = await FileStore.open(file);
+  await mkdir(blockedPath());
+
+  await expect(createBooking(store, bob, () => "bbbbb")).rejects.toThrow(/EISDIR|ENOTEMPTY|EEXIST/);
+  expect(await store.findByCode("bbbbb")).toBeUndefined();
+
+  // Nothing on disk either, and the store still works once the problem is gone.
+  await rm(blockedPath(), { recursive: true });
+  expect(await readdir(dir)).toEqual([]);
+  expect((await createBooking(store, bob, () => "bbbbb")).outcome).toBe("created");
+  expect(await (await FileStore.open(file)).findByCode("bbbbb")).toBeDefined();
+});
+
+test("a failed save keeps earlier bookings [R4]", async () => {
+  const store = await FileStore.open(file);
+  await createBooking(store, ana, () => "aaaaa");
+  await mkdir(`${file}.tmp`);
+  await expect(createBooking(store, bob, () => "bbbbb")).rejects.toThrow();
+
+  const reopened = await FileStore.open(file);
+  expect(await reopened.findByCode("aaaaa")).toBeDefined();
+  expect(await reopened.findByCode("bbbbb")).toBeUndefined();
+});
+
+test("a half-written temp file from a crash is ignored [R4]", async () => {
+  await createBooking(await FileStore.open(file), ana, () => "aaaaa");
+  await writeFile(`${file}.tmp`, '[{"booking":');
+
+  const store = await FileStore.open(file);
+  expect(await store.findByCode("aaaaa")).toBeDefined();
+  expect((await createBooking(store, bob)).outcome).toBe("created");
+});
+
+test("a corrupt data file stops the start instead of losing bookings [R8]", async () => {
+  await writeFile(file, "{oops");
+  await expect(FileStore.open(file)).rejects.toThrow(/not valid JSON/);
+});

@@ -31,3 +31,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** the async `Store` interface, `MemoryStore`, the code generator, and `createBooking` with a bounded retry on collision.
 - **Verified:** `npm run typecheck` and `npm test` pass (9 tests), including 100 concurrent bookings with forced collisions. Removing the uniqueness check from the store makes 3 tests fail, so they do cover it.
 - **Corrected / decided:** `PLAN.md` had a separate `reserveCode` step. The AI proposed merging it into one atomic `createBooking`, so a failure can't leave a code reserved with no booking. I approved it and the plan was updated.
+
+### 13:41 · 2 · file store (draft)
+- **Asked:** tests for a generator forced to repeat a code, and for a failed file save that must leave no booking or delivery behind.
+- **Produced:** `FileStore` (queued writes, temp file + rename, reload on start). The booking tests, which already had the forced-repeat case, now run on both stores. New tests make the save fail with real file system errors.
+- **Verified:** `npm run typecheck` and `npm test` pass (23 tests). Two bugs added on purpose, updating memory before the save and removing the write queue, both make tests fail.
+- **Corrected / decided:** I asked for the failed-save test. A corrupt data file stops the server from starting, because starting empty would lose pending confirmations.
