@@ -20,6 +20,9 @@
   - A new test wrote to the live server's data file, which the design forbids. Caught by rereading it before the commit.
   - Hundreds of hanging devices could delay new guests, though a code comment said they couldn't, and a lease could expire before it was saved. Caught by the full code review I asked for, with measurements.
 - Checks I ran myself:
+  - Read the code.
+  - Ran the API and the device in separate terminals, before the demo existed, to try them by hand.
+  - Ran the tests and the demo.
 
 ## Entries
 Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
@@ -28,7 +31,6 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Asked:** analyze the brief and propose a plan for a 4-hour box.
 - **Produced:** the delivery-semantics analysis and a draft plan.
 - **Verified:** read against the brief requirement by requirement.
-- **Corrected / decided:**
 
 ### 13:26 · 1 · scaffold, README skeleton, requirements
 - **Asked:** requirements in our own words with IDs and acceptance checks, a TypeScript + Express + Vitest scaffold, and a README with the five required headings.

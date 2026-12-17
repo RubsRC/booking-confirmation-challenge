@@ -18,5 +18,6 @@ All times local (America/Mexico_City, UTC-6). Clock time only counts between `st
 | 2026-12-17 14:36 | start | 6 | README, run from a fresh clone |
 | 2026-12-17 14:41 | start | 6 (review) | Extra task, not in the plan: code review, then fixes |
 | 2026-12-17 14:54 | end | 6 (review) | Five fixes, two limits documented |
+| 2026-12-17 15:12 | end | 6 | README, fresh clone, AI log. Clock stopped |
 
-**Total on the clock:** __ h __ min
+**Total on the clock:** 1 h 46 min, counted straight through from the first start to the last end. That includes the 2 minutes between milestones 1 and 2. The review ran inside milestone 6, so it isn't added twice.

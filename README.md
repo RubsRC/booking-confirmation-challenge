@@ -65,4 +65,15 @@ Data is saved in `data/`; delete that folder to start clean. The server reads `P
 I planned with Claude and built with Claude Code, which wrote most of the code in small steps that I approved. Each step was run and tested before its commit. [`AI_LOG.md`](AI_LOG.md) has every step: what I asked for, how it was checked, and what was corrected.
 
 ## TIME SPENT
-_Total to be written when the clock stops._ Reading the brief and planning took 30 minutes before the clock started. [`TIME_LOG.md`](TIME_LOG.md) has every start and end, and the git history matches it.
+**1 h 46 min** of the 4 hours, plus 30 minutes before the clock started, spent reading the brief and planning.
+
+| Block | Budget | Actual |
+|---|---|---|
+| 1. Scaffold and requirements | 15 min | 9 min |
+| 2. Stores, codes, `POST` and `GET` | 45 min | 15 min |
+| 3. Dispatcher, retries, ack, device | 75 min | 18 min |
+| 4. Tests and coverage check | 45 min | 12 min |
+| 5. Extras | 30 min | 14 min |
+| 6. README, code review and fixes | 30 min | 36 min |
+
+[`TIME_LOG.md`](TIME_LOG.md) has every start and end in Monterrey time (UTC-6), and the git history matches it. Two early commits show the same times in UTC, 6 hours ahead.
