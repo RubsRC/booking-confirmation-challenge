@@ -1,9 +1,10 @@
-import type { Booking, BookingRecord, CreateResult, Delivery, Store } from "./store.js";
+import type { AttemptResult, Booking, BookingRecord, CreateResult, Delivery, Store } from "./store.js";
 
 /** Stored records are never modified in place, only replaced, so copies of the store can share them. */
 export class MemoryStore implements Store {
   private readonly byCode = new Map<string, BookingRecord>();
   private readonly codeByReservation = new Map<string, string>();
+  private readonly codeByDelivery = new Map<string, string>();
 
   constructor(records: Iterable<BookingRecord> = []) {
     for (const record of records) this.put(record);
@@ -27,12 +28,52 @@ export class MemoryStore implements Store {
     return structuredClone(this.byCode.get(code));
   }
 
+  async findDelivery(id: string): Promise<Delivery | undefined> {
+    return structuredClone(this.recordOf(id)?.delivery);
+  }
+
+  async claimDue(now: number, leaseMs: number, limit: number): Promise<Delivery[]> {
+    const isFree = (d: Delivery) => d.leasedUntil === null || d.leasedUntil <= now;
+    return this.records()
+      .filter(({ delivery: d }) => d.status === "PENDING" && d.nextAttemptAt <= now && isFree(d))
+      .sort((a, b) => a.delivery.nextAttemptAt - b.delivery.nextAttemptAt)
+      .slice(0, limit)
+      .map((record) =>
+        this.update(record, { leasedUntil: now + leaseMs, attempts: record.delivery.attempts + 1 }),
+      );
+  }
+
+  async finishAttempt(id: string, attempt: number, result: AttemptResult): Promise<boolean> {
+    const record = this.recordOf(id);
+    if (record?.delivery.status !== "PENDING" || record.delivery.attempts !== attempt) return false;
+    this.update(record, { ...result, leasedUntil: null });
+    return true;
+  }
+
+  async markDelivered(id: string, now: number): Promise<boolean> {
+    const record = this.recordOf(id);
+    if (record?.delivery.status !== "PENDING") return false;
+    this.update(record, { status: "DELIVERED", deliveredAt: now, leasedUntil: null, stuck: false });
+    return true;
+  }
+
   records(): BookingRecord[] {
     return [...this.byCode.values()];
+  }
+
+  private recordOf(deliveryId: string): BookingRecord | undefined {
+    return this.byCode.get(this.codeByDelivery.get(deliveryId) ?? "");
+  }
+
+  private update(record: BookingRecord, changes: Partial<Delivery>): Delivery {
+    const delivery = { ...record.delivery, ...changes };
+    this.put({ booking: record.booking, delivery });
+    return { ...delivery };
   }
 
   private put(record: BookingRecord): void {
     this.byCode.set(record.booking.code, record);
     this.codeByReservation.set(record.booking.reservationId, record.booking.code);
+    this.codeByDelivery.set(record.delivery.id, record.booking.code);
   }
 }

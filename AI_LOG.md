@@ -43,3 +43,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** both endpoints, JSON errors for every failure, and the server running on the file store.
 - **Verified:** `npm run typecheck` and `npm test` pass (43 tests). With curl on the real server: 201, 200 on a repeat, 409 and 400, then the booking was still there after `kill -9` and a restart.
 - **Corrected / decided:** fixed the HTML error page with a stack trace that malformed JSON returned in the scaffold. A badly formatted code gets the same 404 as an unknown one.
+
+### 13:52 · 3 · store methods for lease, retry and ack (draft)
+- **Asked:** start milestone 3, beginning with the store methods.
+- **Produced:** `claimDue`, `finishAttempt`, `markDelivered` and `findDelivery` on both stores, tested by one shared suite.
+- **Verified:** `npm run typecheck` and `npm test` pass (62 tests). Removing the lease check, the attempt check or the ack check makes tests fail.
+- **Corrected / decided:** the attempt number guards the lease, so a slow worker whose lease expired can't release the lease of a newer attempt.

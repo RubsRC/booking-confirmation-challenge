@@ -1,25 +1,12 @@
-import { mkdtemp, rm } from "node:fs/promises";
-import { tmpdir } from "node:os";
-import { join } from "node:path";
-import { beforeEach, describe, expect, onTestFinished, test } from "vitest";
+import { beforeEach, describe, expect, test } from "vitest";
 import { createBooking, NoFreeCodeError } from "../src/bookings.js";
-import { FileStore } from "../src/store/file-store.js";
-import { MemoryStore } from "../src/store/memory-store.js";
 import type { Store } from "../src/store/store.js";
+import { stores } from "./stores.js";
 
 /** Returns the given codes in order, then keeps repeating the last one. */
 const codesInOrder = (...codes: string[]) => () => (codes.length > 1 ? codes.shift()! : codes[0]!);
 
-async function openFileStore(): Promise<Store> {
-  const dir = await mkdtemp(join(tmpdir(), "bookings-"));
-  onTestFinished(() => rm(dir, { recursive: true, force: true }));
-  return FileStore.open(join(dir, "bookings.json"));
-}
-
-describe.each<[string, () => Promise<Store>]>([
-  ["MemoryStore", async () => new MemoryStore()],
-  ["FileStore", openFileStore],
-])("bookings on %s", (_name, openStore) => {
+describe.each(stores)("bookings on %s", (_name, openStore) => {
   let store: Store;
   beforeEach(async () => {
     store = await openStore();

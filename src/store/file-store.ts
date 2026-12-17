@@ -1,7 +1,7 @@
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import { dirname } from "node:path";
 import { MemoryStore } from "./memory-store.js";
-import type { Booking, BookingRecord, CreateResult, Delivery, Store } from "./store.js";
+import type { AttemptResult, Booking, BookingRecord, CreateResult, Delivery, Store } from "./store.js";
 
 /**
  * Keeps everything in one JSON file. Made for a single server process.
@@ -32,6 +32,25 @@ export class FileStore implements Store {
 
   findByCode(code: string): Promise<BookingRecord | undefined> {
     return this.current.findByCode(code);
+  }
+
+  findDelivery(id: string): Promise<Delivery | undefined> {
+    return this.current.findDelivery(id);
+  }
+
+  claimDue(now: number, leaseMs: number, limit: number): Promise<Delivery[]> {
+    return this.change(
+      (draft) => draft.claimDue(now, leaseMs, limit),
+      (claimed) => claimed.length > 0,
+    );
+  }
+
+  finishAttempt(id: string, attempt: number, result: AttemptResult): Promise<boolean> {
+    return this.change((draft) => draft.finishAttempt(id, attempt, result), Boolean);
+  }
+
+  markDelivered(id: string, now: number): Promise<boolean> {
+    return this.change((draft) => draft.markDelivered(id, now), Boolean);
   }
 
   /** Runs changes one at a time, and saves only those that changed something. */

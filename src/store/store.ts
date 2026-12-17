@@ -33,6 +33,12 @@ export type CreateResult =
   | { outcome: "existing"; record: BookingRecord }
   | { outcome: "code_taken" };
 
+export interface AttemptResult {
+  nextAttemptAt: number;
+  lastError: string | null;
+  stuck: boolean;
+}
+
 /** Every method is async, so the storage behind it can change without touching callers. */
 export interface Store {
   /**
@@ -42,4 +48,22 @@ export interface Store {
    */
   createBooking(booking: Booking, delivery: Delivery): Promise<CreateResult>;
   findByCode(code: string): Promise<BookingRecord | undefined>;
+  findDelivery(id: string): Promise<Delivery | undefined>;
+
+  /**
+   * Takes up to `limit` pending deliveries that are due and not leased, oldest due first.
+   * Leasing them and counting the attempt is one atomic step, so two workers never
+   * get the same delivery. If a worker dies, its lease expires and another can take over.
+   */
+  claimDue(now: number, leaseMs: number, limit: number): Promise<Delivery[]>;
+
+  /**
+   * Schedules the next attempt and releases the lease. `attempt` is the number the
+   * claim returned. Does nothing and returns false if the delivery was acknowledged
+   * meanwhile, or if the lease expired and a newer attempt has started.
+   */
+  finishAttempt(id: string, attempt: number, result: AttemptResult): Promise<boolean>;
+
+  /** Final: no more attempts. Returns false if it was already delivered or doesn't exist. */
+  markDelivered(id: string, now: number): Promise<boolean>;
 }
