@@ -25,3 +25,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** `docs/REQUIREMENTS.md` (R1–R14, ambiguities A1–A7), the scaffold with one smoke test, and the README skeleton.
 - **Verified:** `npm run typecheck` and `npm test` pass. `npm run dev` answered real requests, and a port already in use stops it with a clear error.
 - **Corrected / decided:** the AI suggested Node's built-in HTTP server and test runner; I chose Express and Vitest. A malformed JSON body returns Express's HTML error page with a stack trace; to fix with `POST /bookings` [R1].
+
+### 13:37 · 2 · store and code generator (draft)
+- **Asked:** start milestone 2 with the store.
+- **Produced:** the async `Store` interface, `MemoryStore`, the code generator, and `createBooking` with a bounded retry on collision.
+- **Verified:** `npm run typecheck` and `npm test` pass (9 tests), including 100 concurrent bookings with forced collisions. Removing the uniqueness check from the store makes 3 tests fail, so they do cover it.
+- **Corrected / decided:** `PLAN.md` had a separate `reserveCode` step. The AI proposed merging it into one atomic `createBooking`, so a failure can't leave a code reserved with no booking. I approved it and the plan was updated.

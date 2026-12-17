@@ -34,7 +34,7 @@ Plan for a 4-hour time-box. Requirements in my own words, with IDs, live in [`RE
 ```
 
 - **Store**: an interface where every method is `async`. Two implementations: in-memory and a JSON file (writes serialized through a queue, written atomically via temp file + rename). No database, per the brief.
-- **Code generator**: 5 characters from `a-z0-9` (36^5 ≈ 60.5M), `crypto.randomInt`. Uniqueness is enforced by an atomic `reserveCode` in the store (check-and-set inside one serialized write), with a bounded retry on collision.
+- **Code generator**: 5 characters from `a-z0-9` (36^5 ≈ 60.5M), `crypto.randomInt`. Uniqueness is enforced by the store's atomic `createBooking` (the code check and the save are one serialized write), with a bounded retry on collision.
 - **Outbox**: the booking and its delivery record are written together, so neither can exist without the other.
 - **Dispatcher**: polls for due `PENDING` deliveries, takes a lease, sends, and schedules the next attempt with exponential backoff and full jitter (base 1 s, cap 60 s, configurable). It never gives up; after N attempts it flags the delivery as `stuck` for alerting and keeps trying.
 - **Channel**: an interface; the implementation is a webhook to the simulated device. A 2xx means "transport accepted", not "delivered". Only the ack marks a delivery `DELIVERED`.
