@@ -8,5 +8,7 @@ All times local (America/Mexico_City, UTC-6). Clock time only counts between `st
 | 2026-12-17 13:26 | start | 1 | Clock starts with the kit commit |
 | 2026-12-17 13:35 | end | 1 | Scaffold, requirements, README skeleton |
 | 2026-12-17 13:37 | start | 2 | Store, code generator, POST and GET |
+| 2026-12-17 13:52 | end | 2 | Stores, code generator, POST and GET |
+| 2026-12-17 13:52 | start | 3 | Dispatcher, retries, ack, simulated device |
 
 **Total on the clock:** __ h __ min
