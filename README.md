@@ -45,14 +45,14 @@ Data is saved in `data/`; delete that folder to start clean. The server reads `P
 - **Retries never stop.** After 10 attempts a delivery is flagged `stuck` in the log and in `/health`, and retries continue.
 - **A 2xx from the device isn't a delivery.** Only the ack is, and it must carry the delivery's secret token.
 - **`GET /:code` shows little.** Anyone can guess a 5-character code, so the guest contact is masked. After 20 unknown codes in a minute, an address gets a 429.
-- **Guest contact:** any non-empty text is accepted, because the channel is simulated.
+- **Guest contact:** any non-empty text is accepted, because the channel is simulated. It is compared exactly, so repeating a booking with `Ana@example.com` instead of `ana@example.com` counts as a different guest (409).
 - **Storage:** one JSON file, used by one server process. If the file is damaged the server refuses to start, because starting empty would lose pending confirmations.
 - **The device saves before it shows.** If it crashes in between, the code isn't announced again, but it is in the inbox. The other order could show it twice.
 
 ## NOT BUILT
 - **Real channels (email, SMS, push) and fallback between them:** each would implement the `Channel` interface, and a delivery would hold a list of channels to try.
 - **More than one server:** leases already stop two workers from sending the same delivery, but the JSON file can't be shared. It needs a `Store` backed by a database.
-- **Large volumes:** every change rewrites the whole file. I measured about 2 ms per write with 100 bookings and 21 ms with 2,000. An append-only log or a database would fix it.
+- **Large volumes:** every change rewrites the whole file, at about 5 ms per write with 100 bookings and 25 ms with 2,000. With 1,000 bookings posted at once, the slowest response took 8 s and the last delivery 38 s; none was lost or sent twice. An append-only log or a database would fix it.
 - **Authentication on `POST /bookings` and `/health`:** an API key or service token, checked before the routes.
 - **Stronger protection against guessing:** the limit is per address, so guesses spread over many addresses get through. Asking for a second detail, such as the guest's email, would fix it. Behind a proxy, Express must also be told to trust it.
 - **Cancelling or expiring a delivery:** a `CANCELLED` or `EXPIRED` status, checked where the dispatcher already re-reads the status before sending.

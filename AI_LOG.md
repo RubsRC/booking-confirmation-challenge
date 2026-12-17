@@ -91,3 +91,9 @@ Format: **time · milestone · task**. Asked / Produced / Verified / Corrected.
 - **Produced:** the README: how it works, how to run it, assumptions, and what wasn't built and how it could be.
 - **Verified:** from a fresh `git clone`: `npm install`, `npm run demo`, `npm run typecheck` and `npm test` (103 tests) pass, and the manual commands in the README work as written.
 - **Corrected / decided:** the README said Node 22, but Vitest needs 22.12 or later, so the README and `package.json` now say so.
+
+### 14:41 · 6 · extra task: code review and fixes (draft)
+- **Asked:** a critical review of the whole codebase, findings first. Then I approved the fixes and asked for this extra task to be logged.
+- **Produced:** seven findings. Fixed with tests: devices that hang could delay new guests, a lease could expire before it was saved, one-letter names weren't masked, and data files of the wrong shape gave an unclear error. Fixed without a test: a power cut could undo the last save. Documented in the README: slow bursts, and guest contacts compared exactly.
+- **Verified:** `npm run typecheck`, `npm test` (116 tests) and `npm run demo` pass. With 1,000 hanging devices, a new guest's first send went from 98 s to about 2 s. The tests for the two delivery fixes fail against the old code.
+- **Corrected / decided:** both delivery problems were in code the AI wrote earlier, and one of its comments claimed a slow device couldn't hold up the rest. The extra flush made writes slower, so the README numbers were measured again.
