@@ -1,8 +1,8 @@
 import express, { type ErrorRequestHandler, type Express } from "express";
-import { createBooking, NoFreeCodeError } from "./bookings.js";
+import { changeContact, createBooking, NoFreeCodeError } from "./bookings.js";
 import { maskContact, parseContact } from "./contact.js";
 import { GuessLimiter } from "./guess-limiter.js";
-import type { BookingRecord, Store } from "./store/store.js";
+import type { BookingRecord, Delivery, Store } from "./store/store.js";
 
 /** Builds the API without listening, so tests can run it on any port. */
 export function createApp(store: Store, limiter = new GuessLimiter()): Express {
@@ -21,10 +21,7 @@ export function createApp(store: Store, limiter = new GuessLimiter()): Express {
     }
     const guest = parseContact(guestText);
     if (!guest) {
-      res.status(400).json({
-        error: "invalid_contact",
-        message: "guest must be an email address or a phone number in E.164 format, such as +525512345678",
-      });
+      res.status(400).json(INVALID_CONTACT);
       return;
     }
 
@@ -32,15 +29,41 @@ export function createApp(store: Store, limiter = new GuessLimiter()): Express {
     if (result.outcome === "guest_mismatch") {
       res.status(409).json({
         error: "reservation_conflict",
-        message: "this reservation already has a booking for a different guest",
+        message: "this reservation already has a booking for a different guest; " +
+          "to change the contact, use PUT /bookings/:reservationId/contact",
       });
       return;
     }
     // The code is left out on purpose: the guest gets it only through the channel.
     res.status(result.outcome === "created" ? 201 : 200).json({
       reservationId,
-      status: result.record.delivery.status === "DELIVERED" ? "DELIVERED" : "PENDING_DELIVERY",
+      status: bookingStatus(result.record.delivery.status),
     });
+  });
+
+  app.put("/bookings/:reservationId/contact", async (req, res) => {
+    const guestText = nonEmptyString(req.body?.guest);
+    const guest = guestText && parseContact(guestText);
+    if (!guest) {
+      res.status(400).json(INVALID_CONTACT);
+      return;
+    }
+    const { reservationId } = req.params;
+    const result = await changeContact(store, reservationId, guest);
+    if (result.outcome === "not_found") {
+      res.status(404).json({ error: "not_found" });
+      return;
+    }
+    if (result.outcome === "delivered") {
+      res.status(409).json({
+        error: "already_delivered",
+        message: "the guest has already acknowledged the confirmation",
+      });
+      return;
+    }
+    // Like POST, no code and no contact in the answer.
+    const status = result.outcome === "unchanged" ? result.status : "PENDING";
+    res.json({ reservationId, status: bookingStatus(status) });
   });
 
   app.post("/deliveries/:id/ack", async (req, res) => {
@@ -99,6 +122,15 @@ function bookingDetails({ booking, delivery }: BookingRecord) {
       deliveredAt: delivery.deliveredAt === null ? null : new Date(delivery.deliveredAt).toISOString(),
     },
   };
+}
+
+const INVALID_CONTACT = {
+  error: "invalid_contact",
+  message: "guest must be an email address or a phone number in E.164 format, such as +525512345678",
+};
+
+function bookingStatus(status: Delivery["status"]): "DELIVERED" | "PENDING_DELIVERY" {
+  return status === "DELIVERED" ? "DELIVERED" : "PENDING_DELIVERY";
 }
 
 function nonEmptyString(value: unknown): string | undefined {

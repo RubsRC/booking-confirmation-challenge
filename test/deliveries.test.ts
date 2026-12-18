@@ -133,7 +133,8 @@ describe.each(stores)("contact changes on %s", (_name, openStore) => {
   let id: string;
   let now: number;
 
-  const change = (contact = bob, token = "bob-token") => store.changeContact("R1", contact, token, now);
+  const change = async (contact = bob, token = "bob-token") =>
+    (await store.changeContact("R1", contact, token, now)).outcome;
   const claim = async (at = now) => (await store.claimDue(() => at, LEASE, 10))[0]!;
   const current = async () => (await store.findDelivery(id))!;
 
@@ -213,11 +214,17 @@ describe.each(stores)("contact changes on %s", (_name, openStore) => {
   test("the same contact again changes nothing, before or after the ack [R17]", async () => {
     await change();
     const before = await current();
-    expect(await change(bob, "another-token")).toBe("unchanged");
+    expect(await store.changeContact("R1", bob, "another-token", now)).toEqual({
+      outcome: "unchanged",
+      status: "PENDING",
+    });
     expect(await current()).toEqual(before);
 
     await store.markDelivered(id, "bob-token", now);
-    expect(await change(bob, "another-token")).toBe("unchanged");
+    expect(await store.changeContact("R1", bob, "another-token", now)).toEqual({
+      outcome: "unchanged",
+      status: "DELIVERED",
+    });
   });
 
   test("after the ack it is too late to change [R17]", async () => {
@@ -228,7 +235,7 @@ describe.each(stores)("contact changes on %s", (_name, openStore) => {
   });
 
   test("an unknown reservation changes nothing [R17]", async () => {
-    expect(await store.changeContact("nope", bob, "t", now)).toBe("not_found");
+    expect(await store.changeContact("nope", bob, "t", now)).toEqual({ outcome: "not_found" });
   });
 
   test("A → B → A goes back to A with a token neither earlier copy had [R19, R20]", async () => {

@@ -91,10 +91,10 @@ export class MemoryStore implements Store {
     now: number,
   ): Promise<ContactChangeResult> {
     const record = this.byCode.get(this.codeByReservation.get(reservationId) ?? "");
-    if (!record) return "not_found";
+    if (!record) return { outcome: "not_found" };
     const d = record.delivery;
-    if (sameContact(d.target, contact)) return "unchanged";
-    if (d.status !== "PENDING") return "delivered";
+    if (sameContact(d.target, contact)) return { outcome: "unchanged", status: d.status };
+    if (d.status !== "PENDING") return { outcome: "delivered" };
     this.update(record, {
       target: structuredClone(contact),
       contactVersion: d.contactVersion + 1,
@@ -105,7 +105,7 @@ export class MemoryStore implements Store {
       stuck: false,
       lastError: null,
     });
-    return "changed";
+    return { outcome: "changed" };
   }
 
   async markDelivered(id: string, ackToken: string, now: number): Promise<AckResult> {

@@ -41,7 +41,9 @@ export type CreateResult =
   | { outcome: "existing"; record: BookingRecord }
   | { outcome: "code_taken" };
 
-export type ContactChangeResult = "changed" | "unchanged" | "delivered" | "not_found";
+export type ContactChangeResult =
+  | { outcome: "changed" | "delivered" | "not_found" }
+  | { outcome: "unchanged"; status: Delivery["status"] };
 
 export type AckResult = "delivered" | "already_delivered" | "wrong_token" | "not_found";
 

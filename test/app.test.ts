@@ -219,3 +219,139 @@ describe("guessing codes", () => {
     expect((await get("zzzzz")).status).toBe(404);
   });
 });
+
+describe("PUT /bookings/:reservationId/contact", () => {
+  const bob = "+525512345678";
+  const put = (reservationId: string, body: unknown) =>
+    fetch(`${baseUrl}/bookings/${encodeURIComponent(reservationId)}/contact`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: typeof body === "string" ? body : JSON.stringify(body),
+    });
+  const ack = (id: string, token: string) =>
+    fetch(`${baseUrl}/deliveries/${id}/ack`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ token }),
+    });
+  const record = () => store.records()[0]!;
+
+  test("sends to the new contact from now on, without revealing the code [R17, R18]", async () => {
+    await post(ana);
+    const before = record().delivery;
+
+    const res = await put("R123", { guest: bob });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reservationId: "R123", status: "PENDING_DELIVERY" });
+
+    const after = record().delivery;
+    expect(after).toMatchObject({ target: { channel: "sms", to: bob }, contactVersion: 2, contactAttempts: 0 });
+    expect(after.ackToken).not.toBe(before.ackToken);
+    const details = await (await fetch(`${baseUrl}/${record().booking.code}`)).json();
+    expect(details).toMatchObject({ guest: "+52****78" });
+  });
+
+  test("an ack from the old contact is refused; the new contact's counts [R19]", async () => {
+    await post(ana);
+    const old = record().delivery;
+    await put("R123", { guest: bob });
+
+    expect((await ack(old.id, old.ackToken)).status).toBe(401);
+    expect(record().delivery.status).toBe("PENDING");
+    expect((await ack(old.id, record().delivery.ackToken)).status).toBe(204);
+    expect(record().delivery.status).toBe("DELIVERED");
+  });
+
+  test("the same contact again changes nothing, also after the ack [R17]", async () => {
+    await post(ana);
+    await put("R123", { guest: bob });
+    const changed = record();
+
+    const again = await put("R123", { guest: bob });
+    expect([again.status, await again.json()]).toEqual([200, { reservationId: "R123", status: "PENDING_DELIVERY" }]);
+    expect(record()).toEqual(changed);
+
+    await ack(changed.delivery.id, changed.delivery.ackToken);
+    const late = await put("R123", { guest: bob });
+    expect([late.status, await late.json()]).toEqual([200, { reservationId: "R123", status: "DELIVERED" }]);
+  });
+
+  test("a different contact after the ack is refused [R17]", async () => {
+    await post(ana);
+    const { delivery } = record();
+    await ack(delivery.id, delivery.ackToken);
+    const delivered = record();
+
+    const res = await put("R123", { guest: bob });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({ error: "already_delivered" });
+    expect(record()).toEqual(delivered);
+  });
+
+  test("an unknown reservation returns a 404 [R17]", async () => {
+    const res = await put("nope", { guest: bob });
+    expect(res.status).toBe(404);
+    expect(await res.json()).toEqual({ error: "not_found" });
+  });
+
+  test.each([
+    ["missing guest", {}],
+    ["empty guest", { guest: "" }],
+    ["a number", { guest: 5 }],
+    ["neither email nor phone", { guest: "bob" }],
+    ["malformed JSON", "{bad"],
+  ])("returns a JSON 400 and changes nothing: %s [R17]", async (_case, body) => {
+    await post(ana);
+    const before = record();
+    const res = await put("R123", body);
+    expect(res.status).toBe(400);
+    expect(await res.json()).toHaveProperty("error");
+    expect(record()).toEqual(before);
+  });
+
+  test("returns a 500 without internal details when the save fails [R17]", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    await post(ana);
+    vi.spyOn(store, "changeContact").mockRejectedValue(new Error("ENOSPC: disk full"));
+    const res = await put("R123", { guest: bob });
+    expect(res.status).toBe(500);
+    expect(await res.json()).toEqual({ error: "internal_error" });
+  });
+});
+
+describe("POST /bookings after a contact change [R16]", () => {
+  const put = (guest: string) =>
+    fetch(`${baseUrl}/bookings/R123/contact`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ guest }),
+    });
+
+  test.each([
+    ["the original contact", "ana@example.com"],
+    ["the current contact", "+525512345678"],
+  ])("a retry with %s returns 200 and changes nothing", async (_case, guest) => {
+    await post(ana);
+    await put("+525512345678");
+    const changed = store.records();
+
+    const res = await post({ reservationId: "R123", guest });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({ reservationId: "R123", status: "PENDING_DELIVERY" });
+    expect(store.records()).toEqual(changed); // still the current contact, no second delivery
+  });
+
+  test("any other contact returns 409 and points to the PUT", async () => {
+    await post(ana);
+    await put("+525512345678");
+    const changed = store.records();
+
+    const res = await post({ reservationId: "R123", guest: "cid@example.com" });
+    expect(res.status).toBe(409);
+    expect(await res.json()).toMatchObject({
+      error: "reservation_conflict",
+      message: expect.stringContaining("PUT /bookings/:reservationId/contact"),
+    });
+    expect(store.records()).toEqual(changed);
+  });
+});

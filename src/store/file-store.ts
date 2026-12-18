@@ -81,7 +81,7 @@ export class FileStore implements Store {
   ): Promise<ContactChangeResult> {
     return this.change(
       (draft) => draft.changeContact(reservationId, contact, ackToken, now),
-      (result) => result === "changed",
+      (result) => result.outcome === "changed",
     );
   }
 

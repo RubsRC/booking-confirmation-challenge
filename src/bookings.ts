@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { generateCode } from "./code.js";
 import { type Contact, sameContact } from "./contact.js";
-import type { Booking, BookingRecord, Delivery, Store } from "./store/store.js";
+import type { Booking, BookingRecord, ContactChangeResult, Delivery, Store } from "./store/store.js";
 
 const MAX_CODE_TRIES = 10;
 
@@ -22,8 +22,10 @@ export class NoFreeCodeError extends Error {
 }
 
 /**
- * Creates the booking and its pending delivery. Repeating a reservation returns
- * the first booking and never starts a second delivery.
+ * Creates the booking and its pending delivery. Repeating a reservation with its
+ * original or its current contact is a client retry: it returns the booking and
+ * changes nothing. Any other contact is a mismatch; contacts change only through
+ * `changeContact`.
  */
 export async function createBooking(
   store: Store,
@@ -36,10 +38,24 @@ export async function createBooking(
 
     if (result.outcome === "created") return { outcome: "created", record };
     if (result.outcome === "existing") {
-      return sameContact(result.record.booking.guest, guest) ? result : { outcome: "guest_mismatch" };
+      const { booking, delivery } = result.record;
+      const retry = sameContact(booking.guest, guest) || sameContact(delivery.target, guest);
+      return retry ? result : { outcome: "guest_mismatch" };
     }
   }
   throw new NoFreeCodeError();
+}
+
+/**
+ * Sends the confirmation to `contact` from now on, with a new ack token, so an ack
+ * from the previous contact no longer counts.
+ */
+export function changeContact(
+  store: Store,
+  reservationId: string,
+  contact: Contact,
+): Promise<ContactChangeResult> {
+  return store.changeContact(reservationId, contact, newAckToken(), Date.now());
 }
 
 /** Sent with the confirmation; only an ack carrying it counts. */
