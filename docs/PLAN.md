@@ -88,3 +88,40 @@ Both questions were sent on Dec 17. No answer arrived during the work, so the as
 ## Working agreement
 - AI (Claude Code) does most of the typing; I own every line. Rules for the session are in [`CLAUDE.md`](../CLAUDE.md).
 - One commit per finished task, with a test or a run behind it. History is never rewritten, so the git log matches `TIME_LOG.md`.
+
+## Change 1: SMS or email, and contact changes
+Built on branch `change-1`, not merged into `main`. Requirements R15–R20 and assumptions A8–A12 are in [`REQUIREMENTS.md`](./REQUIREMENTS.md#change-1-sms-or-email-and-contact-changes).
+
+**What makes it hard:** a change can land while an attempt to the old contact is already in flight, and an ack can still arrive from the old contact. Both must be handled without breaking "new contact only" or "never twice". A change is often a correction, so the old contact may not be the guest: its ack must not count, or a stranger could stop delivery to the real guest.
+
+### Approach
+1. A contact is `{ channel: "sms" | "email", to }`, inferred from the `guest` string (E.164 phone or email), and `PUT /bookings/:reservationId/contact` changes it; a repeated POST with the original or current contact is a retry (200, no change), any other contact is 409.
+2. A change is one atomic store step on a pending delivery: new target, `contactVersion + 1`, a fresh ack token, the per-contact attempt count back to 0, the lease cleared and the next attempt due now. The same contact again is a no-op; a change after the ack is 409.
+3. Each attempt is matched by its total attempt number (which never repeats) and its contact version, so an attempt to the old contact that finishes late changes nothing, and one that hasn't sent yet is dropped by the re-read before sending.
+4. The ack token is checked in the same store step that marks the delivery delivered, so an ack carrying the old contact's token is refused (401) even if it races the change.
+5. Each simulated inbox (one per phone or email) still de-duplicates by code, so each contact shows the confirmation at most once, even after A → B → A; a copy already in flight to the old contact when the change lands can't be recalled.
+
+### How in-flight attempts are matched
+Today `finishAttempt` matches on `attempts`, and a contact change doesn't touch it. A late attempt to the old contact, finishing after the change but before the next claim, would push the new contact's first send back by the old backoff and record the old contact's error.
+
+- `attempts` stays the **total**, never reset: it is the history and the attempt's number.
+- `contactAttempts` counts attempts to the current contact. It is reset by a change and drives the backoff and the `stuck` flag, so the new contact starts at a 1 s retry and isn't flagged at once.
+- `finishAttempt(id, attempt, contactVersion, result)` applies only if the delivery is `PENDING`, its `attempts` equals `attempt` and its `contactVersion` matches. Matching on `contactAttempts` would be wrong: after the change, the new contact's count reaches the old attempt's number again. A test covers exactly that.
+- The dispatcher's re-read before sending also compares `contactVersion`: if the contact changed since the claim, it sends nothing. The change already made the next attempt due now.
+- Clearing the lease lets the first attempt to the new contact start while the old one is still in flight. They go to different contacts, and the old one's result is ignored.
+
+### Data, API, channel
+- **Booking:** `guest` becomes a `Contact` and keeps the contact given at creation (for POST retries).
+- **Delivery:** `target` becomes the current `Contact`; new `contactVersion` (starts at 1) and `contactAttempts`.
+- **Store:** new `changeContact(reservationId, contact, now)` → `changed` / `unchanged` / `delivered` / `not_found`. `markDelivered(id, token, now)` → `delivered` / `already_delivered` / `wrong_token` / `not_found`.
+- **API:** `PUT /bookings/:reservationId/contact` `{ guest }` → 200 `{ reservationId, status }` (no code, no contact), 400, 404, 409. `GET /:code` shows the current contact, masked: emails as before, phones keep the `+`, the first two and the last two digits.
+- **Channel:** the message gains `channel`. One `WebhookChannel` posts to `<DEVICE_URL>/<channel>/<to>`; no separate SMS and email classes, as both are simulated the same way. `DEVICE_URL` becomes the device's base URL.
+- **Device:** one process with `POST /sms/:to` and `POST /email/:to`. The inbox is keyed by contact and code, and faults can be set per contact, so one contact can be offline while another is online.
+- **Data file:** records from `main` store the contact as text. The file store's shape check is tightened so it refuses them; this branch needs a fresh data file.
+
+### Steps (one commit each)
+1. Docs: R15–R20, A8–A12, this section.
+2. Contact model, validation and masking; `changeContact`; the ack token checked inside `markDelivered`; per-contact count and attempt matching in the stores. Store tests on both stores.
+3. `PUT /bookings/:reservationId/contact` and the POST retry rules. App tests.
+4. Dispatcher re-read by contact version, the channel path, the device's per-contact inboxes and faults. Dispatcher and end-to-end tests.
+5. Demo scenario 5, README "CHANGE-1", AI log entries.

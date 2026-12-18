@@ -36,6 +36,18 @@ These are checked by reading the repo, not by automated tests.
 
 Extras are optional in the brief. They are listed under "Could" in [`PLAN.md`](./PLAN.md#scope).
 
+## Change 1: SMS or email, and contact changes
+From the final step's requirement change: *"Guests can now receive the code by SMS or by email. If a guest changes their contact before they acknowledge, the code must go to the new contact only, and the guest must still never receive the same confirmation twice."* Design in [`PLAN.md`](./PLAN.md#change-1-sms-or-email-and-contact-changes).
+
+| ID | Requirement | Acceptance check | Covered by |
+|---|---|---|---|
+| R15 | A guest contact is a phone number for SMS or an email address, and the confirmation goes over that channel. | An email address reaches that address's inbox on the simulated device, and a phone in E.164 format (`+525512345678`) reaches that phone's SMS inbox. Anything else returns 400 and stores nothing. `GET /:code` masks both kinds. | planned: `app.test.ts`, `e2e.test.ts` |
+| R16 | A repeated POST is a client retry. | The same reservation with its original or its current contact returns 200 and changes nothing: no contact change, no extra send. Any other contact returns 409; contacts change only through R17. | planned: `app.test.ts` |
+| R17 | The contact can be changed until the guest acknowledges. | `PUT /bookings/:reservationId/contact` with a new contact returns 200. The same contact again returns 200 and sends nothing extra. After the ack it returns 409; an unknown reservation 404; a bad contact 400. | planned: `app.test.ts`, store tests |
+| R18 | After a change, the confirmation goes to the new contact only. | No attempt that starts after the change goes to the old contact. An old contact that is offline at the change gets nothing when it comes back. The new contact gets it without waiting for the old contact's backoff. | planned: `dispatcher.test.ts`, `e2e.test.ts` |
+| R19 | An ack from an earlier contact doesn't count. | An ack with the token sent to the old contact returns 401 and the delivery stays `PENDING`, also when it arrives while the change is being saved. The token is checked in the same store step that marks the delivery `DELIVERED`. | planned: `app.test.ts`, store tests, `e2e.test.ts` |
+| R20 | The guest still never receives the same confirmation twice on a contact (see A9). | The new contact shows it once. A change A → B → A shows it once on A. An attempt to the old contact that finishes late, even after the new contact's attempt count has reached the same number, changes nothing. Two changes at once: the last one wins, and there is still one delivery. | planned: store tests, `dispatcher.test.ts`, `e2e.test.ts` |
+
 ## Ambiguities
 A1 and A2 were sent as [open questions 1 and 2](./PLAN.md#open-questions-and-working-assumptions) and got no answer during the work. The rest are our own readings.
 
@@ -47,4 +59,9 @@ A1 and A2 were sent as [open questions 1 and 2](./PLAN.md#open-questions-and-wor
 | A4 | "Keep trying" has no time limit. | There is none. After N attempts the delivery is flagged `stuck` for alerting, and retries continue. | R8 |
 | A5 | "Booking details" isn't defined, and anyone who guesses a code can read them. | Return the reservation, delivery status and timestamps, with the guest contact masked. | R5 |
 | A6 | Memory-only storage is allowed, but a restart would then lose confirmations that R8 says to keep. | The file store is the default when running the server. The in-memory store is for tests. | R4, R8 |
-| A7 | The guest contact's format isn't defined; the example is an email address. | Any non-empty string is accepted, since the channel is simulated. | R1 |
+| A7 | The guest contact's format isn't defined; the example is an email address. | Any non-empty string is accepted, since the channel is simulated. **Replaced by A8 on `change-1`.** | R1 |
+| A8 | How a contact says which channel it uses. | `guest` stays a string. A phone in E.164 format (`+` and 8 to 15 digits) means SMS; text with one `@`, a name before it and a dot in the domain means email; anything else is refused. Contacts are compared exactly, as before. | R15, R16 |
+| A9 | "Never twice" when the contact changes: a copy may already be in flight to the old contact, and a sent message can't be recalled. | "Never twice" holds per contact: each contact shows the confirmation at most once. A guest who owns both the old and the new contact may see it once on each if the old copy was already on its way. | R20 |
+| A10 | A change is often a correction (a typo), so the old contact may not be the guest. | Nothing more goes to the old contact, and its ack doesn't count, or a stranger could stop delivery to the real guest. | R18, R19 |
+| A11 | The brief doesn't say what a change after the ack means. | Refused (409). The requirement covers changes before the ack only. | R17 |
+| A12 | Who may change the contact. | The same caller as `POST /bookings` (the booking system), with no auth, as in the original scope. Limit: anyone who knows a reservation ID can redirect the confirmation. | R17 |

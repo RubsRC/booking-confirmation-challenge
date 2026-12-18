@@ -21,3 +21,10 @@ All times local (America/Mexico_City, UTC-6). Clock time only counts between `st
 | 2026-12-17 15:12 | end | 6 | README, fresh clone, AI log. Clock stopped |
 
 **Total on the clock:** 1 h 46 min, counted straight through from the first start to the last end. That includes the 2 minutes between milestones 1 and 2. The review ran inside milestone 6, so it isn't added twice.
+
+## Change 1 (final step, part 2)
+No time log was requested for this part; kept for honesty, as before.
+
+| Time | Event | Milestone | Note |
+| ---- | ----- | --------- | ---- |
+| 2026-12-18 11:06 | start | change-1 | Branch `change-1` created from `main`; step 1, docs |
