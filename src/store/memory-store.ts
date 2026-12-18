@@ -1,7 +1,11 @@
+import { timingSafeEqual } from "node:crypto";
+import { type Contact, sameContact } from "../contact.js";
 import type {
+  AckResult,
   AttemptResult,
   Booking,
   BookingRecord,
+  ContactChangeResult,
   CreateResult,
   Delivery,
   DeliveryStats,
@@ -42,7 +46,8 @@ export class MemoryStore implements Store {
 
   async claimDue(clock: () => number, leaseMs: number, limit: number): Promise<Delivery[]> {
     const now = clock();
-    const isRetry = (d: Delivery) => Number(d.attempts > 0);
+    // A first attempt to a changed contact counts as a first attempt too.
+    const isRetry = (d: Delivery) => Number(d.contactAttempts > 0);
     const isFree = (d: Delivery) => d.leasedUntil === null || d.leasedUntil <= now;
     return this.records()
       .filter(({ delivery: d }) => d.status === "PENDING" && d.nextAttemptAt <= now && isFree(d))
@@ -52,23 +57,64 @@ export class MemoryStore implements Store {
           isRetry(a) - isRetry(b) || a.nextAttemptAt - b.nextAttemptAt,
       )
       .slice(0, limit)
-      .map((record) =>
-        this.update(record, { leasedUntil: now + leaseMs, attempts: record.delivery.attempts + 1 }),
-      );
+      .map((record) => {
+        const { attempts, contactAttempts } = record.delivery;
+        return this.update(record, {
+          leasedUntil: now + leaseMs,
+          attempts: attempts + 1,
+          contactAttempts: contactAttempts + 1,
+        });
+      });
   }
 
-  async finishAttempt(id: string, attempt: number, result: AttemptResult): Promise<boolean> {
+  // Matched on the total count, which never repeats, and on the contact version.
+  // The per-contact count can't identify an attempt: after a change it counts up again.
+  async finishAttempt(
+    id: string,
+    attempt: number,
+    contactVersion: number,
+    result: AttemptResult,
+  ): Promise<boolean> {
     const record = this.recordOf(id);
-    if (record?.delivery.status !== "PENDING" || record.delivery.attempts !== attempt) return false;
-    this.update(record, { ...result, leasedUntil: null });
+    const d = record?.delivery;
+    if (d?.status !== "PENDING" || d.attempts !== attempt || d.contactVersion !== contactVersion) {
+      return false;
+    }
+    this.update(record!, { ...result, leasedUntil: null });
     return true;
   }
 
-  async markDelivered(id: string, now: number): Promise<boolean> {
+  async changeContact(
+    reservationId: string,
+    contact: Contact,
+    ackToken: string,
+    now: number,
+  ): Promise<ContactChangeResult> {
+    const record = this.byCode.get(this.codeByReservation.get(reservationId) ?? "");
+    if (!record) return "not_found";
+    const d = record.delivery;
+    if (sameContact(d.target, contact)) return "unchanged";
+    if (d.status !== "PENDING") return "delivered";
+    this.update(record, {
+      target: structuredClone(contact),
+      contactVersion: d.contactVersion + 1,
+      ackToken,
+      contactAttempts: 0,
+      nextAttemptAt: now,
+      leasedUntil: null, // the attempt in flight goes to the old contact; its result will be ignored
+      stuck: false,
+      lastError: null,
+    });
+    return "changed";
+  }
+
+  async markDelivered(id: string, ackToken: string, now: number): Promise<AckResult> {
     const record = this.recordOf(id);
-    if (record?.delivery.status !== "PENDING") return false;
+    if (!record) return "not_found";
+    if (!sameToken(ackToken, record.delivery.ackToken)) return "wrong_token";
+    if (record.delivery.status !== "PENDING") return "already_delivered";
     this.update(record, { status: "DELIVERED", deliveredAt: now, leasedUntil: null, stuck: false });
-    return true;
+    return "delivered";
   }
 
   async stats(): Promise<DeliveryStats> {
@@ -107,4 +153,9 @@ export class MemoryStore implements Store {
     this.codeByReservation.set(record.booking.reservationId, record.booking.code);
     this.codeByDelivery.set(record.delivery.id, record.booking.code);
   }
+}
+
+function sameToken(given: string, expected: string): boolean {
+  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
+  return a.length === b.length && timingSafeEqual(a, b);
 }

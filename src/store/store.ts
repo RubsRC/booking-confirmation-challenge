@@ -1,8 +1,11 @@
+import type { Contact } from "../contact.js";
+
 /** Timestamps are epoch milliseconds. */
 export interface Booking {
   code: string;
   reservationId: string;
-  guest: string;
+  /** The contact given when the booking was made. It never changes, so a retried POST still matches. */
+  guest: Contact;
   createdAt: number;
 }
 
@@ -10,10 +13,15 @@ export interface Delivery {
   id: string;
   code: string;
   reservationId: string;
-  /** Where the channel sends the confirmation: the guest contact. */
-  target: string;
+  /** Where the channel sends the confirmation: the guest's current contact. */
+  target: Contact;
+  /** Starts at 1 and goes up with each contact change. */
+  contactVersion: number;
   status: "PENDING" | "DELIVERED";
+  /** All attempts, never reset. The number a claim returns identifies that attempt. */
   attempts: number;
+  /** Attempts to the current contact. Reset by a contact change; drives the backoff and `stuck`. */
+  contactAttempts: number;
   nextAttemptAt: number;
   leasedUntil: number | null;
   ackToken: string;
@@ -32,6 +40,10 @@ export type CreateResult =
   | { outcome: "created" }
   | { outcome: "existing"; record: BookingRecord }
   | { outcome: "code_taken" };
+
+export type ContactChangeResult = "changed" | "unchanged" | "delivered" | "not_found";
+
+export type AckResult = "delivered" | "already_delivered" | "wrong_token" | "not_found";
 
 export interface AttemptResult {
   nextAttemptAt: number;
@@ -72,14 +84,38 @@ export interface Store {
   claimDue(clock: () => number, leaseMs: number, limit: number): Promise<Delivery[]>;
 
   /**
-   * Schedules the next attempt and releases the lease. `attempt` is the number the
-   * claim returned. Does nothing and returns false if the delivery was acknowledged
-   * meanwhile, or if the lease expired and a newer attempt has started.
+   * Schedules the next attempt and releases the lease. `attempt` and `contactVersion`
+   * are what the claim returned. Does nothing and returns false if the delivery was
+   * acknowledged meanwhile, if the lease expired and a newer attempt has started, or
+   * if the contact changed: a late attempt to an old contact must not touch the new one.
    */
-  finishAttempt(id: string, attempt: number, result: AttemptResult): Promise<boolean>;
+  finishAttempt(
+    id: string,
+    attempt: number,
+    contactVersion: number,
+    result: AttemptResult,
+  ): Promise<boolean>;
 
-  /** Final: no more attempts. Returns false if it was already delivered or doesn't exist. */
-  markDelivered(id: string, now: number): Promise<boolean>;
+  /**
+   * Points a pending delivery at a new contact in one atomic step: a new ack token,
+   * the contact version up by one, the per-contact count back to 0, the lease cleared
+   * and the next attempt due at `now`.
+   * - `unchanged`: it is already the current contact (also after the ack); nothing changes.
+   * - `delivered`: already acknowledged, so it is too late to change.
+   */
+  changeContact(
+    reservationId: string,
+    contact: Contact,
+    ackToken: string,
+    now: number,
+  ): Promise<ContactChangeResult>;
+
+  /**
+   * Final: no more attempts. The token is checked in the same step, so an ack carrying
+   * the token of an earlier contact can't count, even if it races a contact change.
+   * A repeated ack with the right token returns `already_delivered`.
+   */
+  markDelivered(id: string, ackToken: string, now: number): Promise<AckResult>;
 
   stats(): Promise<DeliveryStats>;
 }

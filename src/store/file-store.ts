@@ -1,9 +1,12 @@
 import { readJsonList, serialQueue, writeJsonList } from "../json-file.js";
 import { MemoryStore } from "./memory-store.js";
+import type { Contact } from "../contact.js";
 import type {
+  AckResult,
   AttemptResult,
   Booking,
   BookingRecord,
+  ContactChangeResult,
   CreateResult,
   Delivery,
   DeliveryStats,
@@ -28,7 +31,13 @@ export class FileStore implements Store {
   static async open(path: string): Promise<FileStore> {
     const records = await readJsonList<BookingRecord>(
       path,
-      (r) => typeof r?.booking?.code === "string" && typeof r.delivery?.id === "string",
+      // Files from before contacts had a channel hold the contact as text: refused, not misread.
+      (r) =>
+        typeof r?.booking?.code === "string" &&
+        typeof r.booking.guest?.channel === "string" &&
+        typeof r.delivery?.id === "string" &&
+        typeof r.delivery.target?.channel === "string" &&
+        typeof r.delivery.contactVersion === "number",
     );
     return new FileStore(path, new MemoryStore(records));
   }
@@ -55,12 +64,32 @@ export class FileStore implements Store {
     );
   }
 
-  finishAttempt(id: string, attempt: number, result: AttemptResult): Promise<boolean> {
-    return this.change((draft) => draft.finishAttempt(id, attempt, result), Boolean);
+  finishAttempt(
+    id: string,
+    attempt: number,
+    contactVersion: number,
+    result: AttemptResult,
+  ): Promise<boolean> {
+    return this.change((draft) => draft.finishAttempt(id, attempt, contactVersion, result), Boolean);
   }
 
-  markDelivered(id: string, now: number): Promise<boolean> {
-    return this.change((draft) => draft.markDelivered(id, now), Boolean);
+  changeContact(
+    reservationId: string,
+    contact: Contact,
+    ackToken: string,
+    now: number,
+  ): Promise<ContactChangeResult> {
+    return this.change(
+      (draft) => draft.changeContact(reservationId, contact, ackToken, now),
+      (result) => result === "changed",
+    );
+  }
+
+  markDelivered(id: string, ackToken: string, now: number): Promise<AckResult> {
+    return this.change(
+      (draft) => draft.markDelivered(id, ackToken, now),
+      (result) => result === "delivered",
+    );
   }
 
   stats(): Promise<DeliveryStats> {

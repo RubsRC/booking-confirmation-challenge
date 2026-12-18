@@ -79,23 +79,24 @@ export class Dispatcher {
     }
   }
 
-  private async attempt({ id, attempts }: Delivery): Promise<void> {
+  private async attempt({ id, attempts, contactAttempts, contactVersion }: Delivery): Promise<void> {
     // An ack for an earlier attempt may have arrived while this one was being claimed.
     const delivery = await this.store.findDelivery(id);
     if (delivery?.status !== "PENDING") return;
 
     const lastError = await this.send(delivery);
 
-    // Scheduled even when the send worked: only an ack ends the retries.
+    // Scheduled even when the send worked: only an ack ends the retries. The backoff and
+    // `stuck` count attempts to the current contact, so a new contact starts afresh.
     const { baseDelayMs, maxDelayMs, stuckAfter } = this.options;
-    const stuck = attempts >= stuckAfter;
-    const scheduled = await this.store.finishAttempt(id, attempts, {
-      nextAttemptAt: Date.now() + retryDelay(attempts, baseDelayMs, maxDelayMs),
+    const stuck = contactAttempts >= stuckAfter;
+    const scheduled = await this.store.finishAttempt(id, attempts, contactVersion, {
+      nextAttemptAt: Date.now() + retryDelay(contactAttempts, baseDelayMs, maxDelayMs),
       lastError,
       stuck,
     });
-    if (scheduled && attempts === stuckAfter) {
-      console.warn(`Delivery ${id}: stuck, no ack after ${attempts} attempts; still retrying`);
+    if (scheduled && contactAttempts === stuckAfter) {
+      console.warn(`Delivery ${id}: stuck, no ack after ${contactAttempts} attempts; still retrying`);
     }
   }
 
@@ -109,7 +110,7 @@ export class Dispatcher {
     try {
       await this.channel.send(
         {
-          to: delivery.target,
+          to: delivery.target.to, // the route by channel comes with the device change
           confirmationCode: delivery.code,
           reservationId: delivery.reservationId,
           deliveryId: delivery.id,

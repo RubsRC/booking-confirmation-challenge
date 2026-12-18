@@ -108,6 +108,7 @@ Today `finishAttempt` matches on `attempts`, and a contact change doesn't touch 
 - `contactAttempts` counts attempts to the current contact. It is reset by a change and drives the backoff and the `stuck` flag, so the new contact starts at a 1 s retry and isn't flagged at once.
 - `finishAttempt(id, attempt, contactVersion, result)` applies only if the delivery is `PENDING`, its `attempts` equals `attempt` and its `contactVersion` matches. Matching on `contactAttempts` would be wrong: after the change, the new contact's count reaches the old attempt's number again. A test covers exactly that.
 - The dispatcher's re-read before sending also compares `contactVersion`: if the contact changed since the claim, it sends nothing. The change already made the next attempt due now.
+- A first attempt to a changed contact is claimed with the same priority as a new booking's, ahead of retries.
 - Clearing the lease lets the first attempt to the new contact start while the old one is still in flight. They go to different contacts, and the old one's result is ignored.
 
 ### Data, API, channel

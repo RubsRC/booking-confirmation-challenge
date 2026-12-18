@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { onTestFinished } from "vitest";
 import { FileStore } from "../src/store/file-store.js";
 import { MemoryStore } from "../src/store/memory-store.js";
+import type { Contact } from "../src/contact.js";
 import type { Store } from "../src/store/store.js";
 
 async function openFileStore(): Promise<Store> {
@@ -17,3 +18,6 @@ export const stores: [name: string, open: () => Promise<Store>][] = [
   ["MemoryStore", async () => new MemoryStore()],
   ["FileStore", openFileStore],
 ];
+
+export const email = (to: string): Contact => ({ channel: "email", to });
+export const sms = (to: string): Contact => ({ channel: "sms", to });

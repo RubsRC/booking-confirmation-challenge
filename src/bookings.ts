@@ -1,12 +1,13 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { generateCode } from "./code.js";
+import { type Contact, sameContact } from "./contact.js";
 import type { Booking, BookingRecord, Delivery, Store } from "./store/store.js";
 
 const MAX_CODE_TRIES = 10;
 
 export interface BookingInput {
   reservationId: string;
-  guest: string;
+  guest: Contact;
 }
 
 export type BookingResult =
@@ -35,25 +36,32 @@ export async function createBooking(
 
     if (result.outcome === "created") return { outcome: "created", record };
     if (result.outcome === "existing") {
-      return result.record.booking.guest === guest ? result : { outcome: "guest_mismatch" };
+      return sameContact(result.record.booking.guest, guest) ? result : { outcome: "guest_mismatch" };
     }
   }
   throw new NoFreeCodeError();
 }
 
-function newRecord(code: string, reservationId: string, guest: string): BookingRecord {
+/** Sent with the confirmation; only an ack carrying it counts. */
+export function newAckToken(): string {
+  return randomBytes(24).toString("base64url");
+}
+
+function newRecord(code: string, reservationId: string, guest: Contact): BookingRecord {
   const now = Date.now();
   const booking: Booking = { code, reservationId, guest, createdAt: now };
   const delivery: Delivery = {
     id: randomUUID(),
     code,
     reservationId,
-    target: guest,
+    target: { ...guest },
+    contactVersion: 1,
     status: "PENDING",
     attempts: 0,
+    contactAttempts: 0,
     nextAttemptAt: now, // due right away
     leasedUntil: null,
-    ackToken: randomBytes(24).toString("base64url"),
+    ackToken: newAckToken(),
     stuck: false,
     lastError: null,
     createdAt: now,

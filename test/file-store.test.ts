@@ -4,6 +4,7 @@ import { join } from "node:path";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import { createBooking } from "../src/bookings.js";
 import { FileStore } from "../src/store/file-store.js";
+import { email } from "./stores.js";
 
 let dir: string;
 let file: string;
@@ -13,8 +14,8 @@ beforeEach(async () => {
 });
 afterEach(() => rm(dir, { recursive: true, force: true }));
 
-const ana = { reservationId: "R1", guest: "ana@example.com" };
-const bob = { reservationId: "R2", guest: "bob@example.com" };
+const ana = { reservationId: "R1", guest: email("ana@example.com") };
+const bob = { reservationId: "R2", guest: email("bob@example.com") };
 
 test("bookings and deliveries survive a restart [R4, R8]", async () => {
   const before = await FileStore.open(file);
@@ -23,6 +24,19 @@ test("bookings and deliveries survive a restart [R4, R8]", async () => {
   const after = await FileStore.open(file);
   expect(await after.findByCode("aaaaa")).toEqual(await before.findByCode("aaaaa"));
   expect((await createBooking(after, ana)).outcome).toBe("existing");
+});
+
+test("a contact change survives a restart [R17, R18]", async () => {
+  const before = await FileStore.open(file);
+  await createBooking(before, ana, () => "aaaaa");
+  await before.changeContact("R1", { channel: "sms", to: "+525512345678" }, "new-token", 0);
+
+  const after = await FileStore.open(file);
+  expect((await after.findByCode("aaaaa"))?.delivery).toMatchObject({
+    target: { channel: "sms", to: "+525512345678" },
+    contactVersion: 2,
+    ackToken: "new-token",
+  });
 });
 
 test("a delivery being sent when the server dies is retried after its lease expires [R8]", async () => {
@@ -50,7 +64,7 @@ test("a lease counts from when the claim runs, not from when it joined the queue
 test("concurrent bookings all reach the file [R3, R4]", async () => {
   const store = await FileStore.open(file);
   await Promise.all(
-    Array.from({ length: 50 }, (_, i) => createBooking(store, { reservationId: `R${i}`, guest: "ana" })),
+    Array.from({ length: 50 }, (_, i) => createBooking(store, { reservationId: `R${i}`, guest: email("ana@example.com") })),
   );
   expect(JSON.parse(await readFile(file, "utf8"))).toHaveLength(50);
 });
@@ -100,6 +114,11 @@ test.each([
   ["null", "null", /expected data/],
   ["a list of something else", "[1, null]", /expected data/],
   ["a booking without its delivery", '[{"booking":{"code":"aaaaa"}}]', /expected data/],
+  [
+    "a file from before contacts had a channel [R15]",
+    '[{"booking":{"code":"aaaaa","guest":"ana"},"delivery":{"id":"d1","target":"ana"}}]',
+    /expected data/,
+  ],
 ])("a damaged data file stops the start instead of losing bookings: %s [R8]", async (_case, text, error) => {
   await writeFile(file, text);
   await expect(FileStore.open(file)).rejects.toThrow(error);

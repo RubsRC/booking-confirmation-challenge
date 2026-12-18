@@ -3,6 +3,7 @@ import { createBooking } from "../src/bookings.js";
 import type { Channel, ConfirmationMessage } from "../src/channel.js";
 import { Dispatcher, type DispatcherOptions, retryDelay } from "../src/dispatcher.js";
 import { MemoryStore } from "../src/store/memory-store.js";
+import { email } from "./stores.js";
 
 describe("retryDelay", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -62,7 +63,7 @@ describe("Dispatcher", () => {
     new Promise((_, reject) => signal.addEventListener("abort", () => reject(signal.reason)));
 
   async function book(reservationId = "R1") {
-    const result = await createBooking(store, { reservationId, guest: "ana@example.com" });
+    const result = await createBooking(store, { reservationId, guest: email("ana@example.com") });
     if (result.outcome !== "created") throw new Error(result.outcome);
     return result.record.delivery;
   }
@@ -100,10 +101,10 @@ describe("Dispatcher", () => {
   });
 
   test("stops after the ack [R7, R9]", async () => {
-    const { id } = await book();
+    const { id, ackToken } = await book();
     start(accept);
     await vi.advanceTimersByTimeAsync(1_200);
-    await store.markDelivered(id, Date.now());
+    await store.markDelivered(id, ackToken, Date.now());
     await vi.advanceTimersByTimeAsync(600_000);
     expect(times()).toEqual([0, 1_000]);
   });
@@ -112,7 +113,7 @@ describe("Dispatcher", () => {
     const claimDue = store.claimDue.bind(store);
     vi.spyOn(store, "claimDue").mockImplementation(async (...args) => {
       const claimed = await claimDue(...args);
-      for (const d of claimed) await store.markDelivered(d.id, Date.now());
+      for (const d of claimed) await store.markDelivered(d.id, d.ackToken, Date.now());
       return claimed;
     });
     await book();

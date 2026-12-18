@@ -55,10 +55,12 @@ describe("POST /bookings", () => {
 
   test.each([
     ["missing guest", { reservationId: "R1" }],
-    ["missing reservationId", { guest: "ana" }],
+    ["missing reservationId", { guest: "ana@example.com" }],
     ["empty guest", { reservationId: "R1", guest: "" }],
-    ["blank reservationId", { reservationId: "   ", guest: "ana" }],
-    ["number as reservationId", { reservationId: 0, guest: "ana" }],
+    ["blank reservationId", { reservationId: "   ", guest: "ana@example.com" }],
+    ["number as reservationId", { reservationId: 0, guest: "ana@example.com" }],
+    ["guest neither email nor phone [R15]", { reservationId: "R1", guest: "ana" }],
+    ["phone not in E.164 [R15]", { reservationId: "R1", guest: "55 1234 5678" }],
     ["an array", []],
     ["malformed JSON", "{bad"],
     ["an empty body", ""],
@@ -109,27 +111,26 @@ describe("GET /:code", () => {
   test.each([
     ["ana@example.com", "a**@example.com"],
     ["a@example.com", "***@example.com"],
-    ["+525512345678", "+**"],
-    ["x", "***"],
-    ["@", "***"],
-  ])("masks the contact %s as %s [R5]", async (guest, masked) => {
+    ["+525512345678", "+52****78"],
+  ])("masks the contact %s as %s [R5, R15]", async (guest, masked) => {
     await post({ reservationId: "R1", guest });
     const details = await (await fetch(`${baseUrl}/${savedCodes()[0]}`)).json();
     expect(details).toMatchObject({ guest: masked });
   });
 
   test("ignores case [R5]", async () => {
+    const phone = { channel: "sms", to: "+525512345678" } as const;
     await store.createBooking(
-      { code: "a2b34", reservationId: "R1", guest: "+525512345678", createdAt: 0 },
+      { code: "a2b34", reservationId: "R1", guest: phone, createdAt: 0 },
       {
-        id: "d1", code: "a2b34", reservationId: "R1", target: "+525512345678", status: "PENDING",
-        attempts: 0, nextAttemptAt: 0, leasedUntil: null, ackToken: "t", stuck: false,
-        lastError: null, createdAt: 0, deliveredAt: null,
+        id: "d1", code: "a2b34", reservationId: "R1", target: phone, contactVersion: 1,
+        status: "PENDING", attempts: 0, contactAttempts: 0, nextAttemptAt: 0, leasedUntil: null,
+        ackToken: "t", stuck: false, lastError: null, createdAt: 0, deliveredAt: null,
       },
     );
     const res = await fetch(`${baseUrl}/A2B34`);
     expect(res.status).toBe(200);
-    expect(await res.json()).toMatchObject({ reservationId: "R1", guest: "+**" });
+    expect(await res.json()).toMatchObject({ reservationId: "R1", guest: "+52****78" });
   });
 
   test.each(["zzzzz", "abcd", "abcdef", "ab-12", "%E2%82%AC1234", "no/such/route"])(

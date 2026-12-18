@@ -1,6 +1,6 @@
-import { timingSafeEqual } from "node:crypto";
 import express, { type ErrorRequestHandler, type Express } from "express";
 import { createBooking, NoFreeCodeError } from "./bookings.js";
+import { maskContact, parseContact } from "./contact.js";
 import { GuessLimiter } from "./guess-limiter.js";
 import type { BookingRecord, Store } from "./store/store.js";
 
@@ -11,11 +11,19 @@ export function createApp(store: Store, limiter = new GuessLimiter()): Express {
 
   app.post("/bookings", async (req, res) => {
     const reservationId = nonEmptyString(req.body?.reservationId);
-    const guest = nonEmptyString(req.body?.guest);
-    if (!reservationId || !guest) {
+    const guestText = nonEmptyString(req.body?.guest);
+    if (!reservationId || !guestText) {
       res.status(400).json({
         error: "invalid_booking",
         message: "reservationId and guest must be non-empty strings",
+      });
+      return;
+    }
+    const guest = parseContact(guestText);
+    if (!guest) {
+      res.status(400).json({
+        error: "invalid_contact",
+        message: "guest must be an email address or a phone number in E.164 format, such as +525512345678",
       });
       return;
     }
@@ -36,17 +44,12 @@ export function createApp(store: Store, limiter = new GuessLimiter()): Express {
   });
 
   app.post("/deliveries/:id/ack", async (req, res) => {
-    const delivery = await store.findDelivery(req.params.id);
-    if (!delivery) {
-      res.status(404).json({ error: "not_found" });
-      return;
-    }
-    if (!sameToken(req.body?.token, delivery.ackToken)) {
-      res.status(401).json({ error: "wrong_token" });
-      return;
-    }
-    await store.markDelivered(delivery.id, Date.now()); // a repeated ack changes nothing
-    res.status(204).end();
+    const token = typeof req.body?.token === "string" ? req.body.token : "";
+    // Checked and marked in one store step, so it can't race a contact change.
+    const result = await store.markDelivered(req.params.id, token, Date.now());
+    if (result === "not_found") res.status(404).json({ error: "not_found" });
+    else if (result === "wrong_token") res.status(401).json({ error: "wrong_token" });
+    else res.status(204).end(); // a repeated ack changes nothing
   });
 
   app.get("/health", async (_req, res) => {
@@ -89,7 +92,7 @@ function bookingDetails({ booking, delivery }: BookingRecord) {
   return {
     confirmationCode: booking.code,
     reservationId: booking.reservationId,
-    guest: maskContact(booking.guest),
+    guest: maskContact(delivery.target), // the current contact
     createdAt: new Date(booking.createdAt).toISOString(),
     delivery: {
       status: delivery.status,
@@ -98,24 +101,8 @@ function bookingDetails({ booking, delivery }: BookingRecord) {
   };
 }
 
-/**
- * ana@example.com → a**@example.com; anything that isn't an email keeps only its first
- * character. A one-character name is hidden too, or the mask would show all of it.
- */
-function maskContact(contact: string): string {
-  const at = contact.lastIndexOf("@");
-  const name = [...(at > 0 ? contact.slice(0, at) : contact)];
-  return `${name.length > 1 ? name[0] : "*"}**${at > 0 ? contact.slice(at) : ""}`;
-}
-
 function nonEmptyString(value: unknown): string | undefined {
   return typeof value === "string" ? value.trim() || undefined : undefined;
-}
-
-function sameToken(given: unknown, expected: string): boolean {
-  if (typeof given !== "string") return false;
-  const [a, b] = [Buffer.from(given), Buffer.from(expected)];
-  return a.length === b.length && timingSafeEqual(a, b);
 }
 
 const handleError: ErrorRequestHandler = (error, _req, res, _next) => {
