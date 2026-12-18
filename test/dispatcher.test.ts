@@ -1,9 +1,9 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from "vitest";
-import { createBooking } from "../src/bookings.js";
+import { changeContact, createBooking } from "../src/bookings.js";
 import type { Channel, ConfirmationMessage } from "../src/channel.js";
 import { Dispatcher, type DispatcherOptions, retryDelay } from "../src/dispatcher.js";
 import { MemoryStore } from "../src/store/memory-store.js";
-import { email } from "./stores.js";
+import { email, sms } from "./stores.js";
 
 describe("retryDelay", () => {
   afterEach(() => vi.restoreAllMocks());
@@ -75,6 +75,7 @@ describe("Dispatcher", () => {
     await vi.advanceTimersByTimeAsync(0);
     expect(sent.map((s) => s.message)).toEqual([
       {
+        channel: "email",
         to: "ana@example.com",
         confirmationCode: delivery.code,
         reservationId: "R1",
@@ -157,6 +158,50 @@ describe("Dispatcher", () => {
     start(offline);
     await vi.advanceTimersByTimeAsync(3_000);
     expect(times()).toEqual([0, 1_000, 3_000]);
+  });
+
+  describe("contact changes", () => {
+    const bob = sms("+525512345678");
+    const change = () => changeContact(store, "R1", bob);
+    const sentTo = (to: string) => sent.filter((s) => s.message.to === to).map((s) => s.at);
+
+    test("a change between the claim and the send: nothing goes to the old contact [R18]", async () => {
+      const claimDue = store.claimDue.bind(store);
+      vi.spyOn(store, "claimDue").mockImplementationOnce(async (...args) => {
+        const claimed = await claimDue(...args);
+        await change();
+        return claimed;
+      });
+      await book();
+      start(accept);
+      await vi.advanceTimersByTimeAsync(600);
+
+      const { ackToken } = (await store.findDelivery(store.records()[0]!.delivery.id))!;
+      expect(sent).toEqual([{ at: 500, message: expect.objectContaining({ channel: "sms", to: bob.to, ackToken }) }]);
+    });
+
+    test("the backoff starts again for the new contact, and the old one gets nothing more [R18]", async () => {
+      await book();
+      start(offline);
+      await vi.advanceTimersByTimeAsync(20_000);
+      await change();
+      await vi.advanceTimersByTimeAsync(4_000);
+
+      expect(sentTo("ana@example.com")).toEqual([0, 1_000, 3_000, 7_000, 15_000]);
+      expect(sentTo(bob.to)).toEqual([20_500, 21_500, 23_500]);
+      expect(store.records()[0]!.delivery).toMatchObject({ attempts: 8, contactAttempts: 3 });
+    });
+
+    test("an attempt in flight to the old contact doesn't hold up or reschedule the new one [R18, R20]", async () => {
+      await book();
+      start((message, signal) => (message.to === bob.to ? accept() : hang(message, signal)));
+      await vi.advanceTimersByTimeAsync(100); // the attempt to ana hangs
+      await change();
+      await vi.advanceTimersByTimeAsync(8_000); // ana's attempt times out at 5 s; its result is ignored
+
+      expect(sentTo("ana@example.com")).toEqual([0]);
+      expect(sentTo(bob.to)).toEqual([500, 1_500, 3_500, 7_500]);
+    });
   });
 
   test("a storage error does not end the loop [R8]", async () => {

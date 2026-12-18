@@ -4,6 +4,7 @@ import { expect, onTestFinished, test } from "vitest";
 import { WebhookChannel } from "../src/channel.js";
 
 const message = {
+  channel: "email" as const,
   to: "ana@example.com",
   confirmationCode: "a2b34",
   reservationId: "R123",
@@ -22,16 +23,19 @@ async function device(handler: RequestListener): Promise<string> {
   return `http://localhost:${(server.address() as AddressInfo).port}`;
 }
 
-test("posts the message as JSON [R6]", async () => {
+test.each([
+  ["email", "ana@example.com", "/email/ana%40example.com"],
+  ["sms", "+525512345678", "/sms/%2B525512345678"],
+] as const)("posts the message as JSON to the %s inbox of the contact [R6, R15]", async (channel, to, path) => {
   let received: unknown;
   const url = await device(async (req, res) => {
     let body = "";
     for await (const chunk of req) body += chunk;
-    received = { method: req.method, type: req.headers["content-type"], body: JSON.parse(body) };
+    received = { method: req.method, path: req.url, type: req.headers["content-type"], body: JSON.parse(body) };
     res.writeHead(202).end();
   });
-  await new WebhookChannel(url).send(message, never);
-  expect(received).toEqual({ method: "POST", type: "application/json", body: message });
+  await new WebhookChannel(url).send({ ...message, channel, to }, never);
+  expect(received).toEqual({ method: "POST", path, type: "application/json", body: { ...message, channel, to } });
 });
 
 test("a non-2xx answer is a failed send [R7]", async () => {

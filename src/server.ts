@@ -5,7 +5,7 @@ import { FileStore } from "./store/file-store.js";
 
 const port = positiveNumber("PORT", 3000);
 const dataFile = process.env.DATA_FILE ?? "data/bookings.json";
-const deviceUrl = process.env.DEVICE_URL ?? "http://localhost:4000/confirmations";
+const deviceUrl = process.env.DEVICE_URL ?? "http://localhost:4000"; // + /sms/<phone> or /email/<address>
 
 const store = await FileStore.open(dataFile);
 const dispatcher = new Dispatcher(store, new WebhookChannel(deviceUrl), {

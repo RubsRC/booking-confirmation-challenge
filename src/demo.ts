@@ -18,7 +18,7 @@ const env = {
   ...process.env,
   PORT: String(apiPort),
   DATA_FILE: join(dir, "bookings.json"),
-  DEVICE_URL: `http://localhost:${devicePort}/confirmations`,
+  DEVICE_URL: `http://localhost:${devicePort}`,
   API_URL: apiUrl,
   INBOX_FILE: join(dir, "inbox.json"),
   RETRY_MAX_MS: "2000", // shorter waits than the default 60 s
@@ -60,7 +60,7 @@ try {
   title("4. The server is killed while the device is offline");
   device = await startDevice("--offline", "5");
   await book("R4");
-  await waitForLine("message missed");
+  await waitForLine("offline, message to ", " missed");
   await stop(server, "SIGKILL");
   note("Server killed. Starting it again: it must resume R4 by itself.");
   server = await startServer();
@@ -96,7 +96,7 @@ async function book(reservationId: string): Promise<void> {
 async function expectShownOnce(reservationId: string): Promise<void> {
   const shown = await waitForLine(`(reservation ${reservationId})`);
   const code = /DISPLAYED (\w{5})/.exec(shown)![1]!;
-  await waitForLine(`ack for ${code} sent`);
+  await waitForLine(`ack for ${code} from `, " sent");
 
   const details = (await (await fetch(`${apiUrl}/${code}`)).json()) as { delivery: { status: string } };
   note(`GET /${code} -> ${JSON.stringify(details)}`);
@@ -108,12 +108,14 @@ async function expectShownOnce(reservationId: string): Promise<void> {
   note(`OK: ${reservationId} delivered and shown once`);
 }
 
-async function waitForLine(text: string, timeoutMs = 20_000): Promise<string> {
+/** Waits for a line that contains every one of the parts. */
+async function waitForLine(...parts: string[]): Promise<string> {
+  const timeoutMs = 20_000;
   for (const end = Date.now() + timeoutMs; Date.now() < end; await sleep(50)) {
-    const line = output.find((l) => l.includes(text));
+    const line = output.find((l) => parts.every((part) => l.includes(part)));
     if (line) return line;
   }
-  throw new Error(`"${text}" did not appear in ${timeoutMs / 1_000} s`);
+  throw new Error(`a line with ${parts.map((p) => `"${p}"`).join(" and ")} did not appear in ${timeoutMs / 1_000} s`);
 }
 
 function startServer(): Promise<ChildProcess> {

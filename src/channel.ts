@@ -1,4 +1,7 @@
+import type { Contact } from "./contact.js";
+
 export interface ConfirmationMessage {
+  channel: Contact["channel"];
   to: string;
   confirmationCode: string;
   reservationId: string;
@@ -15,12 +18,16 @@ export interface Channel {
   send(message: ConfirmationMessage, signal: AbortSignal): Promise<void>;
 }
 
-/** Posts the confirmation to the simulated guest device. */
+/**
+ * Posts the confirmation to the simulated device, at `<baseUrl>/sms/<phone>` or
+ * `<baseUrl>/email/<address>`: one inbox per contact, as a real SMS or email would reach.
+ */
 export class WebhookChannel implements Channel {
-  constructor(private readonly url: string) {}
+  constructor(private readonly baseUrl: string) {}
 
   async send(message: ConfirmationMessage, signal: AbortSignal): Promise<void> {
-    const res = await fetch(this.url, {
+    const url = `${this.baseUrl}/${message.channel}/${encodeURIComponent(message.to)}`;
+    const res = await fetch(url, {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify(message),

@@ -23,7 +23,7 @@ let cleanups: (() => Promise<unknown>)[];
 
 beforeEach(async () => {
   dir = await mkdtemp(join(tmpdir(), "e2e-"));
-  faults = { offlineUntil: 0, dropRate: 0, ackLossRate: 0, latencyMs: 0 };
+  faults = { offlineUntil: 0, unreachable: new Set(), dropRate: 0, ackLossRate: 0, latencyMs: 0 };
   deviceLog = [];
   cleanups = [];
 });
@@ -47,7 +47,7 @@ async function listen(app: Express, port = 0): Promise<{ port: number; close: ()
 async function startApi(devicePort: number, port = 0, options: Partial<DispatcherOptions> = {}) {
   const store = await FileStore.open(join(dir, "bookings.json"));
   const api = await listen(createApp(store), port);
-  const channel = new WebhookChannel(`http://localhost:${devicePort}/confirmations`);
+  const channel = new WebhookChannel(`http://localhost:${devicePort}`);
   const dispatcher = new Dispatcher(store, channel, { ...FAST, ...options });
   dispatcher.start();
   cleanups.push(() => dispatcher.stop());
@@ -78,6 +78,24 @@ async function book(api: { port: number }, reservationId = "R123") {
     body: JSON.stringify({ reservationId, guest: "ana@example.com" }),
   });
   return res.status;
+}
+
+const ANA = "ana@example.com";
+const BOB = "+525512345678";
+const CID = "cid@example.com";
+
+async function changeTo(api: { port: number }, guest: string, reservationId = "R123") {
+  const res = await fetch(`http://localhost:${api.port}/bookings/${reservationId}/contact`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ guest }),
+  });
+  return res.status;
+}
+
+async function saved(reservationId = "R123"): Promise<BookingRecord> {
+  const records: BookingRecord[] = JSON.parse(await readFile(join(dir, "bookings.json"), "utf8"));
+  return records.find((r) => r.booking.reservationId === reservationId)!;
 }
 
 const count = (text: string) => deviceLog.filter((line) => line.includes(text)).length;
@@ -206,3 +224,82 @@ test("the device can't save: no display and no ack until it can [R7, R8]", async
   await rm(blocked, { recursive: true });
   await expectDeliveredOnce(api);
 });
+
+test("a change before the first attempt: only the new contact gets it [R15, R18]", async () => {
+  const { api } = await startBoth();
+  await api.dispatcher.stop(); // nothing can be sent until both requests are in
+  await book(api);
+  expect(await changeTo(api, BOB)).toBe(200);
+  api.dispatcher.start();
+
+  await expectDeliveredOnce(api);
+  expect(count(`DISPLAYED`)).toBe(count(`on sms ${BOB}`));
+  expect(count(ANA)).toBe(0);
+});
+
+test("the old contact is offline at the change: it gets nothing, even when it comes back [R18]", async () => {
+  faults.unreachable.add(ANA);
+  const { api } = await startBoth();
+  await book(api);
+  await seen(`offline, message to email ${ANA} missed`, 2);
+  expect(await changeTo(api, BOB)).toBe(200);
+
+  await expectDeliveredOnce(api);
+  expect(count(`DISPLAYED`)).toBe(count(`on sms ${BOB}`));
+  const toAna = count(ANA);
+  faults.unreachable.clear(); // the old mailbox works again
+  await new Promise((resolve) => setTimeout(resolve, 200));
+  expect(count(ANA)).toBe(toAna);
+  expect(count(`offline, message to email ${ANA}`)).toBe(toAna); // all it ever got were misses
+});
+
+test("a change while a copy is on its way to the old contact: its ack is refused, the new contact shows it once [R18, R19, R20]", async () => {
+  faults.latencyMs = 150;
+  const { api } = await startBoth();
+  await book(api);
+  await new Promise((resolve) => setTimeout(resolve, 50)); // the copy to ana is on its way
+  expect(await changeTo(api, BOB)).toBe(200);
+
+  // The copy in flight can't be recalled: ana sees it, but her ack no longer counts.
+  await seen(`from email ${ANA} refused (401)`);
+  await seen(`from sms ${BOB} sent`);
+  expect(await saved()).toMatchObject({ delivery: { status: "DELIVERED", target: { to: BOB } } });
+
+  const lines = deviceLog.length;
+  await new Promise((resolve) => setTimeout(resolve, 300));
+  expect(deviceLog.slice(lines).filter((line) => line.includes("DISPLAYED"))).toEqual([]);
+  expect([count(`DISPLAYED`), count(`on email ${ANA} (`), count(`on sms ${BOB} (`)]).toEqual([2, 1, 1]);
+});
+
+test("A → B → A: shown once on A [R20]", async () => {
+  faults.ackLossRate = 1;
+  const { api } = await startBoth();
+  await book(api);
+  await seen("lost"); // ana has seen it, but the server doesn't know
+  faults.unreachable.add(BOB);
+  expect(await changeTo(api, BOB)).toBe(200);
+  await seen(`offline, message to sms ${BOB} missed`);
+
+  faults.ackLossRate = 0;
+  expect(await changeTo(api, ANA)).toBe(200);
+  await expectDeliveredOnce(api);
+  expect(count(`DISPLAYED ${(await saved()).booking.code} on email ${ANA}`)).toBe(1);
+  expect(count(`on email ${ANA}, not shown again`)).toBeGreaterThanOrEqual(1);
+  expect(await saved()).toMatchObject({ delivery: { contactVersion: 3, target: { to: ANA } } });
+});
+
+test("two changes at once: the last one wins, shown once there [R20]", async () => {
+  const { api } = await startBoth();
+  await api.dispatcher.stop();
+  await book(api);
+  expect(await Promise.all([changeTo(api, BOB), changeTo(api, CID)])).toEqual([200, 200]);
+  const { delivery } = await saved();
+  expect(delivery.contactVersion).toBe(3);
+  api.dispatcher.start();
+
+  await expectDeliveredOnce(api);
+  const [winner, loser] = delivery.target.to === BOB ? [BOB, CID] : [CID, BOB];
+  expect(count(`DISPLAYED`)).toBe(count(`${winner} (`));
+  expect(count(loser)).toBe(0);
+});
+

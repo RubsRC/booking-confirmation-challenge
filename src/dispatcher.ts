@@ -80,9 +80,11 @@ export class Dispatcher {
   }
 
   private async attempt({ id, attempts, contactAttempts, contactVersion }: Delivery): Promise<void> {
-    // An ack for an earlier attempt may have arrived while this one was being claimed.
+    // An ack for an earlier attempt, or a contact change, may have landed while this one
+    // was being claimed. After a change nothing more goes to the old contact: the change
+    // released the lease and made the next attempt due now, for the new contact.
     const delivery = await this.store.findDelivery(id);
-    if (delivery?.status !== "PENDING") return;
+    if (delivery?.status !== "PENDING" || delivery.contactVersion !== contactVersion) return;
 
     const lastError = await this.send(delivery);
 
@@ -110,7 +112,8 @@ export class Dispatcher {
     try {
       await this.channel.send(
         {
-          to: delivery.target.to, // the route by channel comes with the device change
+          channel: delivery.target.channel,
+          to: delivery.target.to,
           confirmationCode: delivery.code,
           reservationId: delivery.reservationId,
           deliveryId: delivery.id,

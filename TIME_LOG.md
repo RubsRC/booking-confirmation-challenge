@@ -30,3 +30,4 @@ No time log was requested for this part; kept for honesty, as before.
 | 2026-12-18 11:06 | start | change-1 | Branch `change-1` created from `main`; step 1, docs |
 | 2026-12-18 11:22 | step | change-1 | Step 2 done: contacts, contact changes in the store, ack token checked in the store |
 | 2026-12-18 11:26 | step | change-1 | Step 3 done: PUT contact endpoint, POST retry rules |
+| 2026-12-18 11:37 | step | change-1 | Step 4 done: dispatcher, channel per contact, device inboxes, e2e tests |
