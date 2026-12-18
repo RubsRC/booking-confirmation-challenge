@@ -65,8 +65,29 @@ try {
   note("Server killed. Starting it again: it must resume R4 by itself.");
   server = await startServer();
   await expectShownOnce("R4");
+  await stop(device);
 
-  note("\nAll 4 confirmations were delivered, and each was shown exactly once.");
+  title("5. The guest mistyped the email, then switches to SMS");
+  const typo = "ana@exmaple.com";
+  const phone = "+525512345678";
+  device = await startDevice("--unreachable", typo);
+  await book("R5", typo);
+  await waitForLine(`message to email ${typo} missed`);
+  await changeContact("R5", phone);
+  await expectShownOnce("R5");
+  if (!output.some((line) => line.includes(`on sms ${phone} (reservation R5)`))) {
+    throw new Error("R5 was not shown on the new phone");
+  }
+  await stop(device);
+  note("The mistyped mailbox starts working. It must get nothing.");
+  const restartedAt = output.length;
+  device = await startDevice();
+  await sleep(2_500); // longer than the longest retry wait
+  const reached = output.slice(restartedAt).filter((line) => line.includes(typo));
+  if (reached.length > 0) throw new Error(`the old contact got: ${reached.join(" | ")}`);
+  note(`OK: nothing reached ${typo}`);
+
+  note("\nAll 5 confirmations were delivered, and each was shown exactly once.");
 } catch (error) {
   console.error(`\nDEMO FAILED: ${(error as Error).message}`);
   process.exitCode = 1;
@@ -83,13 +104,23 @@ function note(text: string): void {
   console.log(text);
 }
 
-async function book(reservationId: string): Promise<void> {
+async function book(reservationId: string, guest = "ana@example.com"): Promise<void> {
   const res = await fetch(`${apiUrl}/bookings`, {
     method: "POST",
     headers: { "content-type": "application/json" },
-    body: JSON.stringify({ reservationId, guest: "ana@example.com" }),
+    body: JSON.stringify({ reservationId, guest }),
   });
-  note(`POST /bookings ${reservationId} -> ${res.status} ${await res.text()}`);
+  note(`POST /bookings ${reservationId} ${guest} -> ${res.status} ${await res.text()}`);
+}
+
+async function changeContact(reservationId: string, guest: string): Promise<void> {
+  const res = await fetch(`${apiUrl}/bookings/${reservationId}/contact`, {
+    method: "PUT",
+    headers: { "content-type": "application/json" },
+    body: JSON.stringify({ guest }),
+  });
+  note(`PUT /bookings/${reservationId}/contact ${guest} -> ${res.status} ${await res.text()}`);
+  if (!res.ok) throw new Error(`the contact change was refused (${res.status})`);
 }
 
 /** The demo learns the code the way a guest does: from the device. */

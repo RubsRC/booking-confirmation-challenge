@@ -31,3 +31,6 @@ No time log was requested for this part; kept for honesty, as before.
 | 2026-12-18 11:22 | step | change-1 | Step 2 done: contacts, contact changes in the store, ack token checked in the store |
 | 2026-12-18 11:26 | step | change-1 | Step 3 done: PUT contact endpoint, POST retry rules |
 | 2026-12-18 11:37 | step | change-1 | Step 4 done: dispatcher, channel per contact, device inboxes, e2e tests |
+| 2026-12-18 11:45 | end | change-1 | Step 5 done: demo scenario 5, README CHANGE-1, logs. Clock stopped |
+
+**Total for change-1:** 39 min, from creating the branch to the last commit. Reading my prep notes and discussing them with the AI before the branch existed isn't counted.
